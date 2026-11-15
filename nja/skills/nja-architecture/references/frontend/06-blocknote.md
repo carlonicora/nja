@@ -54,7 +54,11 @@ Read this file when:
 4. **Editing inside a form goes through `<FormBlockNote>`**; outside a form, use
    `<BlockNoteEditorContainer onChange={...}>` and hold the blocks in state.
 5. **Emptiness comes from the editor**, via `FormBlockNote`'s / the container's
-   `onEmptyChange` callback. Never inspect the block structure to decide.
+   `onEmptyChange` callback. Never inspect the block structure to decide. One
+   exception: a read-only display that must know before it renders (to hide an
+   empty section) calls the library's `isDocumentEmpty(blocks)` from
+   `@carlonicora/nextjs-jsonapi/components`, the same check the editor runs.
+   Never write your own.
 6. **NEVER write a blocks→text or text→blocks converter.** No `blocksToText`, no
    `paragraphBlocks`, no `flattenBlocks` in app code. If you are reaching for one,
    rule 3, 4, or 5 is the answer instead.
@@ -70,7 +74,8 @@ Read this file when:
 >    string? **STOP** — collect the value with an editor (rule 4). A plain
 >    `<Input>` feeding a rich-text field is the bug.
 > 3. Are you checking `.length === 0` or trimming text to test emptiness?
->    **STOP** — use `onEmptyChange` (rule 5).
+>    **STOP** — use `onEmptyChange`, or `isDocumentEmpty` for a read-only
+>    display that decides before rendering (rule 5).
 > 4. Does a helper like this already exist in the repo? **It is a violation, not
 >    a precedent.** Delete it and fix its callers.
 
@@ -191,6 +196,19 @@ block value is inspected, and it never looks inside a block.
 > **Why not just check the text?** BlockNote leaves an empty paragraph behind
 > when the user deletes the content, so `description.length > 0` is true for a
 > visually empty editor. The editor is the only thing that knows.
+
+A read-only display has no `onChange`, so no `onEmptyChange` either, and a
+callback would only answer after the editor has drawn. When the display has to
+hide a section before it renders, use the library's own check:
+
+```tsx
+import { isDocumentEmpty } from "@carlonicora/nextjs-jsonapi/components";
+
+const hasDescription = !isDocumentEmpty(description as any[]);
+```
+
+It is the function the editor itself uses, so the two cannot drift. Never copy
+it into the app.
 
 ### Dirty state inside `EditorSheet`
 
