@@ -32,6 +32,7 @@ last_updated: "2026-11-22"
 - Error Handling
 - Exception: cross-tenant administrative read repository
 - Exception: catalogue-driven multi-entity read repository
+- Exception: catalogue-driven multi-entity write repository
 - Scalar rows: `readScalars()`
 
 ---
@@ -53,7 +54,7 @@ Read this file when:
 3. **ALWAYS use `{CURSOR}`** for paginated queries. The one exception is the ordered-key page of "Exception: catalogue-driven multi-entity read repository" below; `SKIP` stays forbidden there too.
 4. **Company filtering is automatic** via `buildDefaultMatch()`. For an `isCompanyScoped: false` descriptor the predicate comes from its `tenancy` declaration: `{ via }` walks the named relationship to the owning company (or to the company node itself), `"self"` matches the company node; `"global"` and `"internal"` emit none. Never re-add a company predicate by hand in a query. See [01-entity-basics.md](01-entity-basics.md) § "Company Scope and Tenancy".
    Hand-written Cypher that links client-supplied ids bypasses the generic writers' company check: call `Neo4jService.validateRelatedNodes()` before writing (`validateExistingNodes()` checks existence only). See [01-entity-basics.md](01-entity-basics.md) § "Relationship Writes: the Company Check".
-5. **ALWAYS extend `AbstractRepository`** - Get company filtering and typed mapping for free.
+5. **ALWAYS extend `AbstractRepository`** - Get company filtering and typed mapping for free. The two catalogue-driven exceptions below (read and write) are the only files that do not.
 6. **NEVER put request text in an `ORDER BY`** — a list's order comes from `buildListOrderByClause()` (see "List Order" below). Interpolating `params.orderBy` / `?sort=` into Cypher is an injection.
 7. **Custom Cypher writes to a `"date"` / `"datetime"` field MUST cast the value** — `date(left($v, 10))` or `datetime($v)`. The framework only auto-casts the standard `create`/`put`/`patch` path; ad-hoc `executeInTransaction` blocks bypass it. See [../date-handling.md](../date-handling.md).
 
@@ -62,7 +63,7 @@ Read this file when:
 ## ENFORCEMENT CHECKPOINT
 
 > **STOP — Before committing repository code, verify:**
-> 1. Does every query use `buildDefaultMatch()` or explicitly join to Company? If no, **STOP** — security vulnerability. Except the two documented exceptions below ("Exception: cross-tenant administrative read repository" and "Exception: catalogue-driven multi-entity read repository").
+> 1. Does every query use `buildDefaultMatch()` or explicitly join to Company? If no, **STOP** — security vulnerability. Except the three documented exceptions below ("Exception: cross-tenant administrative read repository", "Exception: catalogue-driven multi-entity read repository" and "Exception: catalogue-driven multi-entity write repository").
 > 2. Are you returning typed objects via `readOne`/`readMany`? If returning `result.records`, **STOP**. Except the documented exception below ("Exception: cross-tenant administrative read repository").
 > 3. Do paginated queries have `{CURSOR}` placeholder? If using manual SKIP/LIMIT, **STOP**. Except the ordered-key page of "Exception: catalogue-driven multi-entity read repository" below, which uses `LIMIT` and never `SKIP`.
 > 4. Did you pass `serialiser` to `initQuery()`? If no, **STOP** — type mapping will fail.
@@ -99,6 +100,7 @@ Read this file when:
 - Forgetting to pass `cursor` parameter to `initQuery()`
 - Treating a sibling file that maps `result.records` by hand as precedent. Only the documented exception below ("Exception: cross-tenant administrative read repository") allows it, and only when every one of its requirements holds
 - Treating a `*.reader.repository.ts` as precedent for a request-path read. "Exception: catalogue-driven multi-entity read repository" below covers whole-tenant jobs only
+- Treating a `*.writer.repository.ts` as precedent for an ordinary write. "Exception: catalogue-driven multi-entity write repository" below covers whole-tenant jobs only; every other write goes through the entity's own repository
 
 ---
 
@@ -320,7 +322,7 @@ async findById(params: { id: string }): Promise<Gallery> {
 
 <!-- nja-lint-exception: "cross-tenant administrative read repository" files=*.admin.repository.ts rules=raw-neo4j-records,raw-neo4j-query,manual-query-no-company-scope -->
 
-This is one of the two allowed file-level exceptions. It lifts CRITICAL RULES 1, 2 and 4; the other, "Exception: catalogue-driven multi-entity read repository" below, lifts rules 1, 3 and 4 for a different kind of file. Nothing else lifts them for a whole file. Decided by the owner on 2026-10-24 (see [../decisions.md](../decisions.md) § "ADR-007: Cross-Tenant Administrative Read Repositories").
+This is one of the three allowed file-level exceptions. It lifts CRITICAL RULES 1, 2 and 4; "Exception: catalogue-driven multi-entity read repository" below lifts rules 1, 3 and 4 for a different kind of file, and "Exception: catalogue-driven multi-entity write repository" lifts rules 4 and 5 for a third. Nothing else lifts them for a whole file. Decided by the owner on 2026-10-24 (see [../decisions.md](../decisions.md) § "ADR-007: Cross-Tenant Administrative Read Repositories").
 
 **Canonical example:** `packages/nestjs-neo4jsonapi/src/foundations/analytics/repositories/analytics.admin.repository.ts`. Its sibling `foundations/tokenusage/repositories/tokenusage.admin.repository.ts` has the same shape; in an app, `apps/api/src/features/activation/repositories/activation.admin.repository.ts` with `controllers/activation.admin.controller.ts` follows it.
 
@@ -384,7 +386,7 @@ A repository that misses any requirement is not covered by this exception, and e
 
 <!-- nja-lint-exception: "catalogue-driven multi-entity read repository" files=*.reader.repository.ts rules=raw-neo4j-query,manual-query-no-company-scope -->
 
-This is the second allowed file-level exception, next to "Exception: cross-tenant administrative read repository" above. It lifts CRITICAL RULES 1, 3 and 4 for one kind of file. Nothing else lifts them for a whole file. Decided by the owner on 2026-11-22 (see [../decisions.md](../decisions.md) § "ADR-008: Catalogue-Driven Multi-Entity Read Repositories").
+This is the second allowed file-level exception, next to "Exception: cross-tenant administrative read repository" above and "Exception: catalogue-driven multi-entity write repository" below. It lifts CRITICAL RULES 1, 3 and 4 for one kind of file. Nothing else lifts them for a whole file. Decided by the owner on 2026-11-22 (see [../decisions.md](../decisions.md) § "ADR-008: Catalogue-Driven Multi-Entity Read Repositories").
 
 No canonical example exists yet. The first file written under this exception becomes it.
 
@@ -401,7 +403,7 @@ It does not apply to:
 - a read of one or two entity types. Use their repositories.
 - anything on a request path.
 - any read across companies. That is "Exception: cross-tenant administrative read repository" above.
-- writes of any kind.
+- writes of any kind. Those go in a separate file under "Exception: catalogue-driven multi-entity write repository" below.
 
 ### Why the normal path is wrong here
 
@@ -418,14 +420,15 @@ It does not apply to:
    // nja-lint-ignore-file: catalogue-driven multi-entity read repository.
    ```
 
-   followed by a rationale comment that says which job uses the file, why the per-entity path cannot serve it, and which labels it reads through each of the other scope shapes of requirement 4 (shared reference rows, company id property, referenced user lookup), listed by label under each shape.
+   followed by a rationale comment that says which job uses the file, why the per-entity path cannot serve it, and which labels it reads through each of the other scope shapes of requirement 4 (shared reference rows, company id property, referenced user lookup, taken-id check), listed by label under each shape.
 3. The file only reads. It never writes, not even a status or a timestamp.
 4. Every query is scoped to one company by an explicit `companyId` parameter the caller passes, bound as `MATCH (company:Company {id: $companyId})`. Never read the company from CLS. The scope shapes come from the catalogue: a direct edge from the record to the company, the company node itself, or a path through a parent that has the direct edge. A query with no company scope is allowed only for shared reference rows (rows no company owns), and only for the labels the rationale comment lists by name.
 
-   Two more scope shapes are allowed, each only for the labels the rationale comment lists by name under that shape (decided by the owner on 2026-11-22):
+   Three more scope shapes are allowed, each only for the labels the rationale comment lists by name under that shape (decided by the owner on 2026-11-22):
 
    - **Company id property.** A label that stores the company as a property and has no edge to it (an audit log, for example) is scoped by that property: `MATCH (n:AuditLog) WHERE n.company_id = $companyId`. The property name comes from the catalogue. Never use this shape for a label that has an edge to the company.
    - **Referenced user lookup.** A read of `User` rows by id, with no company scope, for users that the company's records point at but who are not members of the company (someone who left it, for example). The ids are a parameter and come only from rows this file already read under a company scope in the same job, never from request input. The read returns the display fields the job needs (name, email) and never a password, token or other credential.
+   - **Taken-id check.** A job that writes records with ids it was given (an import, for example) must know whether an id, or a user email, is already used anywhere on the installation. That read has no company scope. It returns, for each id or email asked, only whether it is taken and by which kind of holder: the job's own company, another company, or a shared reference row. It never returns a property, a name or the id of the other company. The ids and emails are parameters.
 5. Everything that changes the query text (a label, a relationship type, a property name, a direction) comes from a typed constant catalogue in code, never from request input. Values are always parameters.
 6. Rows go through `Neo4jService.readScalars()` only. Never `this.neo4j.read(...)` with hand-mapped records, and never `.records`.
 7. Pages use an ordered key, not `{CURSOR}`: `{CURSOR}` belongs to `initQuery()`, which this file does not use. The page is `WHERE n.id > $afterId ORDER BY n.id LIMIT $limit`, with `afterId` and `limit` as parameters. This is the one place a manual `LIMIT` is allowed. `SKIP` is still forbidden.
@@ -452,6 +455,82 @@ async readPage(params: { entry: CatalogueEntry; companyId: string; afterId: stri
 `params.entry` is an entry of the catalogue constant, so the interpolated label and relationship type are code, not input.
 
 The marker lifts two lint rules for these files: `manual-query-no-company-scope` (the file has an inline `MATCH (` and, by design, no `buildDefaultMatch()`) and `raw-neo4j-query` (every `.neo4j.readScalars(` call is one). `raw-neo4j-records` and `manual-pagination` stay on, so `.records` and `SKIP` still block.
+
+A repository that misses any requirement is not covered by this exception, and every rule above applies to it in full.
+
+---
+
+## Exception: catalogue-driven multi-entity write repository
+
+<!-- nja-lint-exception: "catalogue-driven multi-entity write repository" files=*.writer.repository.ts rules=raw-neo4j-query,manual-query-no-company-scope -->
+
+This is the third allowed file-level exception, next to the two read exceptions above. It lifts CRITICAL RULES 4 and 5 for one kind of file. Nothing else lifts them for a whole file. Decided by the owner on 2026-11-22 (see [../decisions.md](../decisions.md) § "ADR-009: Catalogue-Driven Multi-Entity Write Repositories").
+
+No canonical example exists yet. The first file written under this exception becomes it.
+
+### When it applies
+
+All of these must be true:
+
+- One repository writes the records of many entity types into one company, for a whole-tenant job such as an import or a migration.
+- A catalogue of entity types in code drives the writes: the job walks the catalogue and writes each type in turn.
+- The job runs in a queue worker or a scheduled job, not on a request path.
+
+It does not apply to:
+
+- a write of one or two entity types. Use their repositories.
+- anything on a request path.
+- any write across companies, or to a row no company owns.
+- reads. Those stay in the job's `*.reader.repository.ts`, under "Exception: catalogue-driven multi-entity read repository" above.
+
+### Why the normal path is wrong here
+
+- `create`/`put`/`patch` serve one descriptor per repository and run the entity's side effects around the write (default children, numbering, queued work, notifications). A whole-tenant copy must write the stored values as they are and start nothing.
+- The generic writers set the dates and the author from the request. A copy keeps the dates and the authors it was given.
+- The job runs in a worker, where CLS may not carry the company. `initQuery()` and the generic writers take the company from CLS, so the scope must be passed in explicitly.
+
+### Requirements
+
+1. The file is named `*.writer.repository.ts`.
+2. The first line is exactly:
+
+   ```typescript
+   // nja-lint-ignore-file: catalogue-driven multi-entity write repository.
+   ```
+
+   followed by a rationale comment that says which job uses the file, why the per-entity path cannot serve it, and which labels it writes under requirement 4's company id property, links to under requirement 6's shared reference rows, and creates under requirement 9, listed by label under each.
+3. Every query is bound to one company by an explicit `companyId` parameter the caller passes, bound as `MATCH (company:Company {id: $companyId})`. Never read the company from CLS.
+4. Every node the file creates is tied to that company in the same query: by its edge to the company, by the edge to a parent that was matched inside the company in that query, or, only for the labels the rationale lists by name, by the company id property (set from `$companyId`, never from the data being written).
+5. A node is updated only after the query matched it inside that company, through the scope shape the catalogue gives for its label. A node of another company and a shared reference row are never changed.
+6. A link is written only when both ends were matched in the query: each end inside that company, or, for the other end only, a shared reference row of a label the rationale lists by name. An end that does not match writes nothing.
+7. Everything that changes the query text (a label, a relationship type, a property name, a direction) comes from a typed constant catalogue in code, never from the data being written and never from request input. Values are always parameters. A `"date"` or `"datetime"` property is cast from the catalogue's type (CRITICAL RULE 7).
+8. The file never deletes a node. It removes a link only to replace a to-one link the catalogue declares, in the same query that writes the new one.
+9. It creates a `User` only as a deleted user with no password, no role and no membership, and never changes an existing `User`.
+10. It reads nothing beyond what a write needs to match its own targets. Whether an id or an email is already taken on the installation is asked through the reader's taken-id check, before the write.
+11. Writes go through `Neo4jService.writeOne()` with no serialiser, or through `Neo4jService.executeInTransaction()` when several statements must commit together. Records go in batches, as an `UNWIND` over a parameter. The file never reads `.records`; what the job must know about the result it reads through the reader.
+12. No controller writes through it. A job or engine service calls it, and the endpoints that start the job carry their own role checks.
+13. It triggers nothing: no service, queue, event or hook of the entities it writes. The job that calls it invalidates the response cache for every type it wrote when it stops writing.
+14. The class does not extend `AbstractRepository` (CRITICAL RULE 5): the base class serves one descriptor and reads the company from CLS. It is an `@Injectable()` class that takes `Neo4jService`.
+
+```typescript
+// import.writer.repository.ts (shape only)
+async addRecords(params: { entry: CatalogueEntry; companyId: string; rows: { id: string; properties: Record<string, unknown> }[] }) {
+  await this.neo4j.writeOne({
+    query: `
+      MATCH (company:Company {id: $companyId})
+      UNWIND $rows AS row
+      MERGE (n:${params.entry.label} {id: row.id})
+        ON CREATE SET n += row.properties
+      MERGE (n)-[:${params.entry.companyEdge}]->(company)
+    `,
+    queryParams: { companyId: params.companyId, rows: params.rows },
+  });
+}
+```
+
+`params.entry` is an entry of the catalogue constant, so the interpolated label and relationship type are code, not input. The job calls this only for ids the reader's taken-id check reported as free, so the `MERGE` never binds a node of another company. `row.properties` holds only the property names the catalogue lists for the label.
+
+The marker lifts two lint rules for these files: `manual-query-no-company-scope` (the file has an inline `MATCH (` and, by design, no `buildDefaultMatch()`) and `raw-neo4j-query`. `raw-neo4j-records` and `manual-pagination` stay on, so `.records` and `SKIP` still block.
 
 A repository that misses any requirement is not covered by this exception, and every rule above applies to it in full.
 

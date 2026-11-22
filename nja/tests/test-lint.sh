@@ -9,6 +9,7 @@ cat > "$lint_exc/backend/03-repositories.md" <<'MD'
 # Repositories
 <!-- nja-lint-exception: "cross-tenant administrative read repository" files=*.admin.repository.ts rules=raw-neo4j-records,raw-neo4j-query,manual-query-no-company-scope -->
 <!-- nja-lint-exception: "catalogue-driven multi-entity read repository" files=*.reader.repository.ts rules=raw-neo4j-query,manual-query-no-company-scope -->
+<!-- nja-lint-exception: "catalogue-driven multi-entity write repository" files=*.writer.repository.ts rules=raw-neo4j-query,manual-query-no-company-scope -->
 MD
 export NJA_LINT_EXCEPTIONS_DIR="$lint_exc"
 lint_dir="$lint_repo/apps/api/src/features/report/repositories"
@@ -158,10 +159,37 @@ TS
 lint_out="$(cd "$lint_repo" && bash "$LINT" apps/api/src/features/report/repositories/export-reader.repository.ts 2>&1)"
 t_assert_contains "$lint_out" "export-reader.repository.ts:1 [BLOCKING] undocumented-file-exception" "reader glob mismatch blocks at the header"
 
-# 8. the markers shipped in the skill references parse: both real headers pass.
-lint_out="$(cd "$lint_repo" && env -u NJA_LINT_EXCEPTIONS_DIR bash "$LINT" apps/api/src/features/report/repositories/report.admin.repository.ts apps/api/src/features/report/repositories/export.reader.repository.ts 2>&1)"
-t_assert_not_contains "$lint_out" "undocumented-file-exception" "shipped markers document both file-level exceptions"
-t_assert_contains "$lint_out" "nja-lint: 0 blocking" "both real exception files pass against the shipped markers"
+# 7d. the catalogue-driven writer exception skips its listed rules on a matching file.
+cat > "$lint_dir/import.writer.repository.ts" <<'TS'
+// nja-lint-ignore-file: catalogue-driven multi-entity write repository.
+export class ImportWriterRepository {
+  async addRecords() {
+    await this.neo4j.writeOne({
+      query: `MATCH (company:Company {id: $companyId}) UNWIND $rows AS row MERGE (n:Item {id: row.id}) MERGE (n)-[:BELONGS_TO]->(company)`,
+    });
+  }
+}
+TS
+lint_out="$(cd "$lint_repo" && bash "$LINT" apps/api/src/features/report/repositories/import.writer.repository.ts 2>&1)"
+t_assert_exit 0 "writer exception passes" -- bash "$LINT" "$lint_dir/import.writer.repository.ts"
+t_assert_not_contains "$lint_out" "manual-query-no-company-scope" "writer exception skips manual-query-no-company-scope"
+t_assert_not_contains "$lint_out" "undocumented-file-exception" "writer header is documented"
+
+# 7e. the writer exception does not lift raw records.
+cat > "$lint_dir/bad.writer.repository.ts" <<'TS'
+// nja-lint-ignore-file: catalogue-driven multi-entity write repository.
+export class BadWriterRepository {
+  async a() { const result = await this.neo4j.write(`MATCH (n:Item) SET n.x = 1 RETURN n`); return result.records; }
+}
+TS
+lint_out="$(cd "$lint_repo" && bash "$LINT" apps/api/src/features/report/repositories/bad.writer.repository.ts 2>&1)"
+t_assert_exit 2 "writer exception with .records exits 2" -- bash "$LINT" "$lint_dir/bad.writer.repository.ts"
+t_assert_contains "$lint_out" "bad.writer.repository.ts:3 [BLOCKING] raw-neo4j-records" "writer exception keeps raw-neo4j-records"
+
+# 8. the markers shipped in the skill references parse: the real headers pass.
+lint_out="$(cd "$lint_repo" && env -u NJA_LINT_EXCEPTIONS_DIR bash "$LINT" apps/api/src/features/report/repositories/report.admin.repository.ts apps/api/src/features/report/repositories/export.reader.repository.ts apps/api/src/features/report/repositories/import.writer.repository.ts 2>&1)"
+t_assert_not_contains "$lint_out" "undocumented-file-exception" "shipped markers document every file-level exception"
+t_assert_contains "$lint_out" "nja-lint: 0 blocking" "the real exception files pass against the shipped markers"
 
 unset NJA_LINT_EXCEPTIONS_DIR
 rm -rf "$lint_repo" "$lint_exc" "$lint_empty"

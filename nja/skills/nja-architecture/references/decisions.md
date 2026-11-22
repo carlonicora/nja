@@ -18,6 +18,7 @@ last_updated: "2026-11-22"
 ## Contents
 
 - Decision Template
+- ADR-009: Catalogue-Driven Multi-Entity Write Repositories
 - ADR-008: Catalogue-Driven Multi-Entity Read Repositories
 - ADR-007: Cross-Tenant Administrative Read Repositories
 - ADR-006: Tenancy Declaration for Unscoped Entities
@@ -58,6 +59,31 @@ What are the positive and negative results of this decision?
 
 ---
 
+## ADR-009: Catalogue-Driven Multi-Entity Write Repositories
+
+**Date:** 2026-11-22
+**Status:** Accepted (decided by the owner)
+
+### Context
+A whole-tenant job that writes (an import, a migration) puts the records of many entity types into one company, driven by the same catalogue that ADR-008's reader walks. The per-entity writers cannot serve it. They serve one descriptor each, run the entity's side effects around the write (default children, numbering, queued work, notifications), set dates and author from the request, and take the company from CLS, which a worker may not carry. ADR-008 covers reads only, so without a named rule every such job would be blocked by the plan audit or would write around the framework with no stated limits.
+
+### Decision
+A third documented file-level exception: a `*.writer.repository.ts` that opens with `// nja-lint-ignore-file: catalogue-driven multi-entity write repository.` and a rationale. Every query is bound to one company by an explicit `$companyId` parameter the caller passes. Every node it creates is tied to that company in the same query; a node is updated only after it was matched inside that company; a link is written only when both ends matched, inside the company or, for the other end, as a shared reference row of a label the rationale lists. Labels, relationship types, property names and directions come from the typed catalogue; values are parameters. It never deletes a node, creates a `User` only as a deleted user without credentials, role or membership, triggers no service, queue, event or hook, and is never called by a controller. Reads stay in the reader; ADR-008's reader gains a third extra scope shape, the taken-id check, which answers only whether an id or a user email is used on the installation and by which kind of holder. The requirements live in [backend/03-repositories.md](backend/03-repositories.md) § "Exception: catalogue-driven multi-entity write repository". With ADR-007 and ADR-008 there are three file-level lint exceptions; no other is allowed.
+
+### Alternatives Considered
+| Option | Pros | Cons |
+|--------|------|------|
+| One named write exception with fixed requirements (chosen) | One file holds every raw write of the job; the limits are written down and a linter checks the marker; plans can cite it | The writes skip the per-entity services, so the job must restate each side effect it deliberately leaves out |
+| Write each entity type through its own repository and service | No exception needed | One code path per type; every create path fires side effects the job must not trigger; dates and authors are overwritten; the company still comes from CLS |
+| Widen ADR-008 to cover writes | One exception instead of two | Read and write limits differ; a file that may write needs stricter rules than one that only reads |
+
+### Consequences
+- A plan or audit may cite the exception only for files that meet every requirement
+- A job's reads and writes live in two files: `*.reader.repository.ts` and `*.writer.repository.ts`
+- A write of one or two entity types, a request-path write and a write across companies are not covered
+
+---
+
 ## ADR-008: Catalogue-Driven Multi-Entity Read Repositories
 
 **Date:** 2026-11-22
@@ -67,7 +93,7 @@ What are the positive and negative results of this decision?
 Whole-tenant jobs (an export, a migration, an audit) read the records of many entity types for one company, driven by a catalogue of entity types. The per-entity path cannot serve them. `readOne()`/`readMany()` need one serialiser and one descriptor per call. The entity mapper truncates integers of 2^31 or more, so a copy would not keep stored values as they are. The job runs in a worker, where CLS may not carry the company that `buildDefaultMatch()` and `initQuery()` read. Without a named exception, each such job would either break the rules silently or invent its own header, which the linter rejects.
 
 ### Decision
-A second documented file-level exception: a `*.reader.repository.ts` that opens with `// nja-lint-ignore-file: catalogue-driven multi-entity read repository.` and a rationale. It only reads. Every query is scoped by an explicit `$companyId` parameter the caller passes; reads of shared reference rows without a company scope are allowed only for labels the rationale lists by name. Two more scope shapes, added on 2026-11-22, are allowed for labels the rationale lists under them: a company id property on a label with no edge to the company, and a lookup of `User` rows by ids taken from rows already read under a company scope. Labels, relationship types, property names and directions come from a typed constant catalogue in code; values are parameters. Rows go through `Neo4jService.readScalars()` only. Pages use an ordered key with `LIMIT`, never `SKIP`. A job or engine service calls it; no controller reads through it. The requirements live in [backend/03-repositories.md](backend/03-repositories.md) § "Exception: catalogue-driven multi-entity read repository". With ADR-007 there are two file-level lint exceptions; no other is allowed.
+A second documented file-level exception: a `*.reader.repository.ts` that opens with `// nja-lint-ignore-file: catalogue-driven multi-entity read repository.` and a rationale. It only reads. Every query is scoped by an explicit `$companyId` parameter the caller passes; reads of shared reference rows without a company scope are allowed only for labels the rationale lists by name. Two more scope shapes, added on 2026-11-22, are allowed for labels the rationale lists under them: a company id property on a label with no edge to the company, and a lookup of `User` rows by ids taken from rows already read under a company scope. Labels, relationship types, property names and directions come from a typed constant catalogue in code; values are parameters. Rows go through `Neo4jService.readScalars()` only. Pages use an ordered key with `LIMIT`, never `SKIP`. A job or engine service calls it; no controller reads through it. The requirements live in [backend/03-repositories.md](backend/03-repositories.md) § "Exception: catalogue-driven multi-entity read repository". With ADR-007 there were two file-level lint exceptions; ADR-009 added a third, for writes, on 2026-11-22. No other is allowed.
 
 ### Alternatives Considered
 | Option | Pros | Cons |
@@ -92,7 +118,7 @@ A second documented file-level exception: a `*.reader.repository.ts` that opens 
 Platform-wide admin reports (analytics, token usage, activation) aggregate across every company and return scalar columns such as counts and sums. `buildDefaultMatch()` and `initQuery()` both scope to the caller's company through CLS, so an administrator who also belongs to a company sees only that company; in the token-usage dashboard this produced empty pages with no error. `readOne()`/`readMany()` cannot map scalar rows. Plans kept copying these files as precedent for ordinary repositories, because no rule said where the exception starts and ends.
 
 ### Decision
-One documented file-level exception: a `*.admin.repository.ts` that opens with `// nja-lint-ignore-file: cross-tenant administrative read repository.` and a rationale, seeds its queries with a private `_adminQuery()` instead of `initQuery()`, maps scalar rows by hand into typed shapes, and is reached only through routes guarded by `@UseGuards(AdminJwtAuthGuard, JwtAuthGuard)` + `@Roles(RoleId.Administrator)`. Rows that return nodes still use `readMany()`. The requirements live in [backend/03-repositories.md](backend/03-repositories.md) § "Exception: cross-tenant administrative read repository". No other file-level lint exception is allowed, except the one ADR-008 added on 2026-11-22 (§ "Exception: catalogue-driven multi-entity read repository").
+One documented file-level exception: a `*.admin.repository.ts` that opens with `// nja-lint-ignore-file: cross-tenant administrative read repository.` and a rationale, seeds its queries with a private `_adminQuery()` instead of `initQuery()`, maps scalar rows by hand into typed shapes, and is reached only through routes guarded by `@UseGuards(AdminJwtAuthGuard, JwtAuthGuard)` + `@Roles(RoleId.Administrator)`. Rows that return nodes still use `readMany()`. The requirements live in [backend/03-repositories.md](backend/03-repositories.md) § "Exception: cross-tenant administrative read repository". No other file-level lint exception is allowed, except the two that ADR-008 and ADR-009 added on 2026-11-22 (§ "Exception: catalogue-driven multi-entity read repository" and § "Exception: catalogue-driven multi-entity write repository").
 
 ### Alternatives Considered
 | Option | Pros | Cons |

@@ -220,7 +220,7 @@ or `packages/*/src`:
 | `references/feature-template.md` | Feature handbook template |
 | `references/backend/01-entity-basics.md` | Entity metadata + Entity Descriptors |
 | `references/backend/02-dtos.md` | DTOs for POST/PUT request validation |
-| `references/backend/03-repositories.md` | AbstractRepository, Cypher queries, company filtering, pagination, the two file-level exceptions (cross-tenant admin read, catalogue-driven multi-entity read) |
+| `references/backend/03-repositories.md` | AbstractRepository, Cypher queries, company filtering, pagination, the three file-level exceptions (cross-tenant admin read, catalogue-driven multi-entity read, catalogue-driven multi-entity write) |
 | `references/backend/04-services.md` | AbstractService, business logic, JSON:API response building |
 | `references/backend/05-controllers.md` | HTTP handlers, auth guards, cache invalidation |
 | `references/backend/06-llm-calls.md` | LLM call design: inputSchema + .describe() on every field, output schema shape rules, prompt safety, attribution, tools |
