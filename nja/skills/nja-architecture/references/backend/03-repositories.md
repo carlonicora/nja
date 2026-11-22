@@ -418,9 +418,14 @@ It does not apply to:
    // nja-lint-ignore-file: catalogue-driven multi-entity read repository.
    ```
 
-   followed by a rationale comment that says which job uses the file, why the per-entity path cannot serve it, and which shared reference rows (requirement 4) it reads without a company scope, listed by label.
+   followed by a rationale comment that says which job uses the file, why the per-entity path cannot serve it, and which labels it reads through each of the other scope shapes of requirement 4 (shared reference rows, company id property, referenced user lookup), listed by label under each shape.
 3. The file only reads. It never writes, not even a status or a timestamp.
 4. Every query is scoped to one company by an explicit `companyId` parameter the caller passes, bound as `MATCH (company:Company {id: $companyId})`. Never read the company from CLS. The scope shapes come from the catalogue: a direct edge from the record to the company, the company node itself, or a path through a parent that has the direct edge. A query with no company scope is allowed only for shared reference rows (rows no company owns), and only for the labels the rationale comment lists by name.
+
+   Two more scope shapes are allowed, each only for the labels the rationale comment lists by name under that shape (decided by the owner on 2026-11-22):
+
+   - **Company id property.** A label that stores the company as a property and has no edge to it (an audit log, for example) is scoped by that property: `MATCH (n:AuditLog) WHERE n.company_id = $companyId`. The property name comes from the catalogue. Never use this shape for a label that has an edge to the company.
+   - **Referenced user lookup.** A read of `User` rows by id, with no company scope, for users that the company's records point at but who are not members of the company (someone who left it, for example). The ids are a parameter and come only from rows this file already read under a company scope in the same job, never from request input. The read returns the display fields the job needs (name, email) and never a password, token or other credential.
 5. Everything that changes the query text (a label, a relationship type, a property name, a direction) comes from a typed constant catalogue in code, never from request input. Values are always parameters.
 6. Rows go through `Neo4jService.readScalars()` only. Never `this.neo4j.read(...)` with hand-mapped records, and never `.records`.
 7. Pages use an ordered key, not `{CURSOR}`: `{CURSOR}` belongs to `initQuery()`, which this file does not use. The page is `WHERE n.id > $afterId ORDER BY n.id LIMIT $limit`, with `afterId` and `limit` as parameters. This is the one place a manual `LIMIT` is allowed. `SKIP` is still forbidden.
