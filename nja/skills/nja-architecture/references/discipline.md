@@ -7,8 +7,9 @@
 - 3. Type system discipline
 - 4. Encode lessons in structure
 - 5. Separate before serialising shared state
+- 6. Ask questions that read one way
 
-Five cross-cutting rules. They are not about this stack — they are about how work gets done in it. Read them when you are about to claim something is finished, when you are about to fix a bug, when you are designing a type, when you are writing an instruction for the second time, or when more than one agent is working in the same tree.
+Six cross-cutting rules. They are not about this stack — they are about how work gets done in it. Read them when you are about to claim something is finished, when you are about to fix a bug, when you are designing a type, when you are writing an instruction for the second time, when more than one agent is working in the same tree, or when you are about to ask the user a question.
 
 The architecture rules stop you writing the wrong code. These stop you shipping the wrong work.
 
@@ -118,6 +119,24 @@ Concretely, in this repo:
 - **Never revert, stash, reset or force-push.** Uncommitted changes in the tree may be the user's, not a previous agent's.
 - **Never kill a process by name.** No `pkill -f node`, no `killall node`, no `pkill -f "next dev"`. Several projects run identical command lines on this machine and a name-pattern kill destroys unrelated work. Kill by PID, or by port: `lsof -tiTCP:<port> -sTCP:LISTEN | xargs -r kill`. The bare `lsof -ti :<port>` form also matches UDP holders that `-sTCP:LISTEN` does not filter — `nja-pre-release` records that correction and `nja-dev-boot.sh` uses the right form. Verify the target belongs to this repo first.
 - **Do not start or stop a dev server without being asked.** Check the port; if something answers, drive it.
+
+---
+
+## 6. Ask questions that read one way
+
+**If the user can read a question two ways, the answer is worthless. Building on it is worse.**
+
+A question is a decision the user makes for you. When the wording allows two readings, the user answers one of them and you build the other. Most unanswerable questions fail the same few ways.
+
+1. **Name the action and its target in the option label.** The label alone must say what you will do and where. "Make the header a heading" fails: it reads as "point the test at the header" just as easily as "change the shared header component". Write "Change the shared page header (every app) to draw an h1" or "Change only the test to count the name as text".
+2. **Say what code changes, if any.** Every option states "no code change", or names what changes and how far it reaches: this test only, this app only, a shared library every app uses. Reach beyond the feature goes in the label, not in the description below it.
+3. **Stay inside the asked scope.** Do not offer a fix wider than the spec as one more normal choice. A test-wording problem gets test options. If the only fix touches shared code, say that the spec did not ask for it and that it changes other apps.
+4. **Ask only real decisions.** Skip a question when the plan already decided it, when the options differ in nothing the user would see, or when the code answers it. Asking whether a plan's name shows as "Pro" or "Pro plan", when the plan already fixed it, wastes the user's attention and reads as not knowing the product.
+5. **Use the user's words for the user's world.** Describe what they see on the page and what changes for them. Never use internal names (component, file or class names) as the only description; put them after the plain sentence if at all.
+6. **Read every option back before sending.** For each one, ask "what will I do if this is picked?" If there are two answers, rewrite until there is one. Do it with no context from the session, the way the user reads it.
+7. **Confirm a surprising answer before building.** If the picked option reaches wider than the subject of the question (a shared library, another app, data), restate what you will change in one plain line and wait for a yes. An answer to an ambiguous question is not approval to build its widest reading.
+
+The question is wrong, not the user, when an answer cannot be acted on. Rewrite the question; do not argue for one reading of the answer.
 
 ---
 

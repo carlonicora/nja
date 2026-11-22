@@ -67,6 +67,7 @@ Read `references/anti-patterns.md` first, then the layer-specific reference for 
 | Designing a type, an entity descriptor, or a signature | `references/discipline.md` §3 Type system discipline |
 | Writing the same instruction or correction a second time | `references/discipline.md` §4 Encode lessons in structure |
 | Working in a worktree, or alongside another session | `references/discipline.md` §5 Separate before serialising shared state |
+| About to ask the user a question (AskUserQuestion or plain text) | `references/discipline.md` §6 Ask questions that read one way |
 
 ## Non-negotiable rules (mirror of root CLAUDE.md guardrails)
 
@@ -213,7 +214,7 @@ or `packages/*/src`:
 |---|---|
 | `references/core-principles.md` | Foundational rules: JSON:API compliance, type safety, security defaults |
 | `references/anti-patterns.md` | Common mistakes and how to avoid them |
-| `references/discipline.md` | Cross-cutting working discipline: prove it works, fix root causes, type discipline, encode lessons in structure, separate shared state |
+| `references/discipline.md` | Cross-cutting working discipline: prove it works, fix root causes, type discipline, encode lessons in structure, separate shared state, ask questions that read one way |
 | `references/date-handling.md` | Cross-cutting: date/datetime native-storage contract, end-to-end (descriptor → DTO → repository → model) |
 | `references/decisions.md` | Architecture Decision Records — why patterns exist |
 | `references/feature-template.md` | Feature handbook template |

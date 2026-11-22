@@ -14,6 +14,10 @@ Edit text to remove AI patterns and add human voice.
 3. Add soul (see next section).
 4. Self-audit: "What makes this obviously AI generated?" Fix remaining tells.
 
+## Questions to the user
+
+When the text is a question (AskUserQuestion or plain text), unslopping the words is not enough: each option must also read one way. Apply `nja-architecture` `references/discipline.md` §6 "Ask questions that read one way" before sending. In short, every option label names the action and its target, says what code changes and how far it reaches, and stays inside the asked scope. Read each option back as the user would; if picking it could mean two things, rewrite it.
+
 ## Adding soul
 
 Removing patterns is half the job. Sterile, voiceless writing is just as obvious.

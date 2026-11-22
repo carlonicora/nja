@@ -208,6 +208,65 @@ t_assert_exit 0 "the \"+\" in a scoped peer's encoded name is matched literally,
   -- bash "$DOCTOR" --root "$repo8"
 rm -rf "$repo8"
 
+# ── lockfile peer-variant instances (2026-11-16 bullmq incident) ──────────
+# Two snapshot keys for the SAME version that differ only in the peer suffix
+# are two instances. Store-name check 1 cannot see this (it strips the
+# suffix), so the lockfile check must.
+repo9="$(t_mkrepo)"
+mkdir -p "$repo9/node_modules/.pnpm/bullmq@6.7.6_@opentelemetry+api@1.9.1_/node_modules/bullmq" \
+         "$repo9/node_modules/.pnpm/bullmq@6.7.6_@opentelemetry+api@1.10.0_/node_modules/bullmq"
+cat > "$repo9/pnpm-lock.yaml" <<'YAML'
+lockfileVersion: '9.0'
+
+packages:
+
+  bullmq@6.7.6:
+    resolution: {integrity: sha512-x}
+
+snapshots:
+
+  '@nestjs/bullmq@12.0.2(bullmq@6.7.6(@opentelemetry/api@1.10.0))':
+    dependencies:
+      bullmq: 6.7.6(@opentelemetry/api@1.10.0)
+
+  bullmq@6.7.6(@opentelemetry/api@1.10.0):
+    dependencies:
+      tslib: 2.8.1
+
+  bullmq@6.7.6(@opentelemetry/api@1.9.1):
+    dependencies:
+      tslib: 2.8.1
+
+  tslib@2.8.1: {}
+YAML
+out="$(bash "$DOCTOR" --root "$repo9" 2>&1)"
+t_assert_contains "$out" "bullmq has 2 instances" "doctor counts same-version peer variants in the lockfile as duplicates"
+t_assert_contains "$out" "@opentelemetry/api@1.9.1" "the report lists each instance's peer suffix"
+t_assert_contains "$out" "exact override in pnpm-workspace.yaml" "the bullmq failure carries the @opentelemetry/api hint"
+t_assert_exit 2 "a peer-variant duplicate in the lockfile exits 2" -- bash "$DOCTOR" --root "$repo9"
+
+# after the override: one snapshot key left, stale store directories remain
+# (pnpm does not prune them), and the doctor must pass
+cat > "$repo9/pnpm-lock.yaml" <<'YAML'
+lockfileVersion: '9.0'
+
+snapshots:
+
+  '@nestjs/bullmq@12.0.2(bullmq@6.7.6(@opentelemetry/api@1.10.0))':
+    dependencies:
+      bullmq: 6.7.6(@opentelemetry/api@1.10.0)
+
+  bullmq@6.7.6(@opentelemetry/api@1.10.0):
+    dependencies:
+      tslib: 2.8.1
+
+  tslib@2.8.1: {}
+YAML
+out="$(bash "$DOCTOR" --root "$repo9" 2>&1)"
+t_assert_contains "$out" "one lockfile instance per critical peer" "one snapshot key per peer passes"
+t_assert_exit 0 "stale store directories do not fail once the lockfile has one instance" -- bash "$DOCTOR" --root "$repo9"
+rm -rf "$repo9"
+
 # ── delegated repo scripts + report-only published-version drift ───────────
 repo="$(t_mkrepo)"
 mkdir -p "$repo/node_modules/.pnpm" "$repo/scripts"

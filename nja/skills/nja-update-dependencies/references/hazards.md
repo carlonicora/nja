@@ -56,14 +56,23 @@ is invisible to a service resolved through the other.
 
 ### Detection and fix
 
-`nja-deps-doctor.sh` runs two checks after every install and exits 2 on
-either: (1) **single resolution per critical peer** — lists `.pnpm/`
+`nja-deps-doctor.sh` runs three checks after every install and exits 2 on
+any of them: (1) **single resolution per critical peer** — lists `.pnpm/`
 entries for each peer it watches (`@nestjs/common`, `@nestjs/core`,
 `react`, `react-dom`, `next`, `next-intl`, `class-validator`,
-`class-transformer`, `zod`) and fails if more than one version-string shows
-up; (2) **workspace link agreement** — resolves every workspace's
-`node_modules/<peer>` symlink to its real target and fails if two
-workspaces disagree.
+`class-transformer`, `zod`, `bullmq`, `@nestjs/bullmq`) and fails if more
+than one version-string shows up; (2) **one lockfile instance per critical
+peer** — counts the `snapshots:` keys in `pnpm-lock.yaml` for each watched
+peer and fails if there is more than one, so two instances of the same
+version that differ only in their peer suffix are caught; (3) **workspace
+link agreement** — resolves every workspace's `node_modules/<peer>` symlink
+to its real target and fails if two workspaces disagree.
+
+`bullmq` is on the list because of the 2026-11-16 sweep: wyrdli resolved
+`bullmq@6.7.6` twice, once with `@opentelemetry/api@1.9.1` and once with
+`1.10.0`, and the app's `@nestjs/bullmq` processors failed with 44 TS2416
+errors. The fix was an exact override, `'@opentelemetry/api': 1.10.0`, in
+`pnpm-workspace.yaml`.
 
 Fix: add an **exact**-version override for the offending package in
 `pnpm-workspace.yaml` (exact, not a caret range — a range can still resolve
@@ -107,12 +116,12 @@ into that suffix. The cost: two instances that share a version but carry
 *different* fingerprint suffixes pass check 1 silently, since after
 normalisation they look identical.
 
-Check 2 (workspace link agreement) catches that case only when two
-workspaces' `node_modules/<peer>` symlinks point at different targets. A
-split that is purely *transitive* — no workspace directly links to the
-second instance, some nested dependency pulls it in on its own — can sit in
-`.pnpm/` undetected by both checks. Treat a clean doctor run as strong
-evidence, not proof, when the graph is deep.
+Check 2 (lockfile instances) closes that gap for the watched peers: the
+lockfile keeps one snapshot key per instance, peers included, and does not
+keep stale entries the way `.pnpm/` does after an override. A split in a
+package that is not on the watch list can still sit in `.pnpm/` undetected,
+so treat a clean doctor run as strong evidence, not proof, when the graph
+is deep.
 
 ---
 

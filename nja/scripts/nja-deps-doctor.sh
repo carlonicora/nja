@@ -28,7 +28,7 @@ NJA_DOCTOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./nja-deps-lib.sh
 . "$NJA_DOCTOR_DIR/nja-deps-lib.sh"
 
-CRITICAL_PEERS="@nestjs/common @nestjs/core react react-dom next next-intl class-validator class-transformer zod"
+CRITICAL_PEERS="@nestjs/common @nestjs/core react react-dom next next-intl class-validator class-transformer zod bullmq @nestjs/bullmq"
 
 usage() {
   printf 'nja-deps-doctor.sh [--root <path>]\n'
@@ -79,6 +79,7 @@ WARNED=0
 DELEGATED_FAILED=0
 LINKS_COMPARED=0
 STORE_SCANNED=0
+LOCK_SCANNED=0
 
 # pnpm encodes scoped names in .pnpm as "@scope+name@version"
 pnpm_dirname() { printf '%s\n' "$1" | sed 's|/|+|'; }
@@ -100,6 +101,53 @@ check_single_resolution() {
     count="$(printf '%s\n' "$versions" | grep -c .)"
     [ "$count" -le 1 ] && continue
     nja_fail "$peer resolves to $count versions: $(printf '%s' "$versions" | tr '\n' ' ')"
+    FAILED=$((FAILED + 1))
+  done
+}
+
+# ── check 1b: one lockfile instance per critical peer ────────────────────────
+# Check 1 strips the peer suffix from store directory names, so two instances
+# of the SAME version that differ only in their resolved peers pass it. The
+# store also keeps stale directories after an override, so counting full
+# store names would fail on leftovers. The lockfile's `snapshots:` keys are
+# what pnpm actually resolved: one key per instance, peers in parentheses,
+# e.g. bullmq@6.7.6(@opentelemetry/api@1.9.1) and
+# bullmq@6.7.6(@opentelemetry/api@1.10.0). More than one key for a critical
+# peer is a dual instance. 2026-11-16: wyrdli resolved bullmq@6.7.6 twice
+# this way and 44 TS2416 errors followed in the @nestjs/bullmq processors.
+check_lockfile_instances() {
+  local root="$1" lock="$1/pnpm-lock.yaml" keys peer matches count
+  if [ ! -f "$lock" ]; then
+    nja_warn "no pnpm-lock.yaml at $root — lockfile instance check skipped"
+    WARNED=$((WARNED + 1))
+    return 0
+  fi
+  keys="$(awk '
+    /^snapshots:/ { s = 1; next }
+    s && /^[^ ]/  { s = 0 }
+    s && /^  [^ ]/ {
+      k = $0
+      sub(/^  /, "", k)
+      sub(/:( \{\})?$/, "", k)
+      gsub(/\047/, "", k)
+      print k
+    }' "$lock")"
+  if [ -z "$keys" ]; then
+    nja_warn "pnpm-lock.yaml has no snapshots: section — lockfile instance check skipped"
+    WARNED=$((WARNED + 1))
+    return 0
+  fi
+  LOCK_SCANNED=1
+  for peer in $CRITICAL_PEERS; do
+    matches="$(printf '%s\n' "$keys" | awk -v p="$peer@" 'index($0, p) == 1' | sort -u)"
+    count="$(printf '%s\n' "$matches" | grep -c .)"
+    [ "$count" -le 1 ] && continue
+    nja_fail "$peer has $count instances in pnpm-lock.yaml:"
+    printf '%s\n' "$matches" | while IFS= read -r k; do nja_say "        $k"; done
+    case "$peer" in
+      bullmq|@nestjs/bullmq)
+        nja_say "        hint: pin one @opentelemetry/api version with an exact override in pnpm-workspace.yaml" ;;
+    esac
     FAILED=$((FAILED + 1))
   done
 }
@@ -227,6 +275,7 @@ check_published_drift() {
 
 nja_say "── resolution checks ─────────────────────────────"
 check_single_resolution "$ROOT"
+check_lockfile_instances "$ROOT"
 check_readlink_pairs "$ROOT"
 
 nja_say ""
@@ -274,6 +323,7 @@ fi
 # by this point (the STORE_SCANNED==0 case exits above) — kept explicit so
 # this line can never regress into an unconditional print again.
 [ "$STORE_SCANNED" -eq 1 ] && nja_ok "one resolution per critical peer"
+[ "$LOCK_SCANNED" -eq 1 ] && nja_ok "one lockfile instance per critical peer"
 [ "$LINKS_COMPARED" -gt 0 ] && nja_ok "all workspace links agree"
 [ "$WARNED" -gt 0 ] && nja_warn "$WARNED warning(s)"
 exit 0
