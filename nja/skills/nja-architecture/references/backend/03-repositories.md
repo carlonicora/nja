@@ -480,7 +480,7 @@ It does not apply to:
 
 - a write of one or two entity types. Use their repositories.
 - anything on a request path.
-- any write across companies, or to a row no company owns.
+- any write across companies, or to a row no company owns. The one exception is the id-only placeholder of requirement 15.
 - reads. Those stay in the job's `*.reader.repository.ts`, under "Exception: catalogue-driven multi-entity read repository" above.
 
 ### Why the normal path is wrong here
@@ -498,19 +498,20 @@ It does not apply to:
    // nja-lint-ignore-file: catalogue-driven multi-entity write repository.
    ```
 
-   followed by a rationale comment that says which job uses the file, why the per-entity path cannot serve it, and which labels it writes under requirement 4's company id property, links to under requirement 6's shared reference rows, and creates under requirement 9, listed by label under each.
+   followed by a rationale comment that says which job uses the file, why the per-entity path cannot serve it, and which labels it writes under requirement 4's company id property, links to under requirement 6's shared reference rows, creates under requirement 9, and creates as placeholders under requirement 15, listed by label under each.
 3. Every query is bound to one company by an explicit `companyId` parameter the caller passes, bound as `MATCH (company:Company {id: $companyId})`. Never read the company from CLS.
 4. Every node the file creates is tied to that company in the same query: by its edge to the company, by the edge to a parent that was matched inside the company in that query, or, only for the labels the rationale lists by name, by the company id property (set from `$companyId`, never from the data being written).
 5. A node is updated only after the query matched it inside that company, through the scope shape the catalogue gives for its label. A node of another company and a shared reference row are never changed.
 6. A link is written only when both ends were matched in the query: each end inside that company, or, for the other end only, a shared reference row of a label the rationale lists by name. An end that does not match writes nothing.
 7. Everything that changes the query text (a label, a relationship type, a property name, a direction) comes from a typed constant catalogue in code, never from the data being written and never from request input. Values are always parameters. A `"date"` or `"datetime"` property is cast from the catalogue's type (CRITICAL RULE 7).
-8. The file never deletes a node. It removes a link only to replace a to-one link the catalogue declares, in the same query that writes the new one.
+8. The file never deletes a node. It removes a link only for a to-one link the catalogue declares, in one of two cases: to replace it, in the same query that writes the new one; or to clear it, when the data being written says the link was cleared (decided by the owner on 2026-11-23). It never removes a to-many link.
 9. It creates a `User` only as a deleted user with no password, no role and no membership, and never changes an existing `User`.
 10. It reads nothing beyond what a write needs to match its own targets. Whether an id or an email is already taken on the installation is asked through the reader's taken-id check, before the write.
 11. Writes go through `Neo4jService.writeOne()` with no serialiser, or through `Neo4jService.executeInTransaction()` when several statements must commit together. Records go in batches, as an `UNWIND` over a parameter. The file never reads `.records`; what the job must know about the result it reads through the reader.
 12. No controller writes through it. A job or engine service calls it, and the endpoints that start the job carry their own role checks.
 13. It triggers nothing: no service, queue, event or hook of the entities it writes. The job that calls it invalidates the response cache for every type it wrote when it stops writing.
 14. The class does not extend `AbstractRepository` (CRITICAL RULE 5): the base class serves one descriptor and reads the company from CLS. It is an `@Injectable()` class that takes `Neo4jService`.
+15. **Shared reference placeholders** (decided by the owner on 2026-11-23). When the application itself keeps id-only placeholders of rows that live in another system (a corpus record, for example), the file may create one so that a link of requirement 6 has its other end. Only for the labels the rationale comment lists by name under "placeholders". The write is a `MERGE` on the id, sets the marker label and the creation dates the application's own placeholder write sets, and no other property, except a text property when the application's own placeholder for that label holds one. It never changes a placeholder that exists. This is the only query of the file that is not bound to the company (requirement 3) and the only node it creates that no company owns (requirement 4).
 
 ```typescript
 // import.writer.repository.ts (shape only)
