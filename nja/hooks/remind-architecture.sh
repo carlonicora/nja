@@ -56,12 +56,18 @@ case "$REL" in
     DOC="references/backend/02-dtos.md" ;;
   apps/api/src/features/*/repositories/*|apps/api/src/features/*.repository.ts|apps/api/src/features/*/*.repository.ts)
     DOC="references/backend/03-repositories.md → references/anti-patterns.md" ;;
+  # Processors and crons before services: *.cron.service.ts must route to the
+  # scheduled-jobs doc, not the generic services doc.
+  apps/api/src/features/*/processors/*|apps/api/src/features/*.processor.ts|apps/api/src/features/*/*.processor.ts)
+    DOC="references/backend/07-queue-workers.md → references/backend/04-services.md" ;;
+  apps/api/src/features/*/crons/*|apps/api/src/features/*.cron.service.ts|apps/api/src/features/*/*.cron.service.ts)
+    DOC="references/backend/08-scheduled-jobs.md → references/backend/04-services.md" ;;
   apps/api/src/features/*/services/*|apps/api/src/features/*.service.ts|apps/api/src/features/*/*.service.ts)
     DOC="references/backend/04-services.md" ;;
   apps/api/src/features/*/controllers/*|apps/api/src/features/*.controller.ts|apps/api/src/features/*/*.controller.ts)
     DOC="references/backend/05-controllers.md → references/backend/02-dtos.md" ;;
   apps/api/src/features/*)
-    DOC="references/backend/ (pick the file-role doc: entity/dtos/repositories/services/controllers); see SKILL.md routing table" ;;
+    DOC="references/backend/ (pick the file-role doc: entity/dtos/repositories/services/controllers/processors/crons); see SKILL.md routing table" ;;
 
   # Frontend
   apps/web/src/features/*/data/*Interface.ts)

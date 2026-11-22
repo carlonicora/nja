@@ -8,6 +8,7 @@ mkdir -p "$lint_exc/backend" "$lint_repo/apps/api/src/features/report/repositori
 cat > "$lint_exc/backend/03-repositories.md" <<'MD'
 # Repositories
 <!-- nja-lint-exception: "cross-tenant administrative read repository" files=*.admin.repository.ts rules=raw-neo4j-records,raw-neo4j-query,manual-query-no-company-scope -->
+<!-- nja-lint-exception: "catalogue-driven multi-entity read repository" files=*.reader.repository.ts rules=raw-neo4j-query,manual-query-no-company-scope -->
 MD
 export NJA_LINT_EXCEPTIONS_DIR="$lint_exc"
 lint_dir="$lint_repo/apps/api/src/features/report/repositories"
@@ -118,6 +119,49 @@ export class ScopedRepository {
 TS
 lint_out="$(cd "$lint_repo" && bash "$LINT" apps/api/src/features/report/repositories/scoped.repository.ts 2>&1)"
 t_assert_not_contains "$lint_out" "manual-query-no-company-scope" "readScalars with buildDefaultMatch is not flagged"
+
+# 7. the catalogue-driven reader exception skips its listed rules on a matching file.
+cat > "$lint_dir/export.reader.repository.ts" <<'TS'
+// nja-lint-ignore-file: catalogue-driven multi-entity read repository.
+export class ExportReaderRepository {
+  async readPage() {
+    return this.neo4j.readScalars({
+      query: `MATCH (company:Company {id: $companyId}) MATCH (n:Item)-[:BELONGS_TO]->(company) WHERE n.id > $afterId WITH n ORDER BY n.id LIMIT $limit RETURN n.id AS id`,
+      map: (row) => ({ id: String(row.id) }),
+    });
+  }
+}
+TS
+lint_out="$(cd "$lint_repo" && bash "$LINT" apps/api/src/features/report/repositories/export.reader.repository.ts 2>&1)"
+t_assert_exit 0 "reader exception passes" -- bash "$LINT" "$lint_dir/export.reader.repository.ts"
+t_assert_not_contains "$lint_out" "manual-query-no-company-scope" "reader exception skips manual-query-no-company-scope"
+t_assert_not_contains "$lint_out" "raw-neo4j-query" "reader exception skips raw-neo4j-query"
+t_assert_not_contains "$lint_out" "undocumented-file-exception" "reader header is documented"
+
+# 7b. the reader exception does not lift raw records or SKIP.
+cat > "$lint_dir/bad.reader.repository.ts" <<'TS'
+// nja-lint-ignore-file: catalogue-driven multi-entity read repository.
+export class BadReaderRepository {
+  async a() { const result = await this.neo4j.read(`MATCH (n:Item) RETURN n SKIP $skip`); return result.records; }
+}
+TS
+lint_out="$(cd "$lint_repo" && bash "$LINT" apps/api/src/features/report/repositories/bad.reader.repository.ts 2>&1)"
+t_assert_exit 2 "reader exception with .records exits 2" -- bash "$LINT" "$lint_dir/bad.reader.repository.ts"
+t_assert_contains "$lint_out" "bad.reader.repository.ts:3 [BLOCKING] raw-neo4j-records" "reader exception keeps raw-neo4j-records"
+t_assert_contains "$lint_out" "bad.reader.repository.ts:3 [BLOCKING] manual-pagination" "reader exception keeps manual-pagination"
+
+# 7c. the reader name on a file outside its glob blocks.
+cat > "$lint_dir/export-reader.repository.ts" <<'TS'
+// nja-lint-ignore-file: catalogue-driven multi-entity read repository.
+export class ExportReaderRepository {}
+TS
+lint_out="$(cd "$lint_repo" && bash "$LINT" apps/api/src/features/report/repositories/export-reader.repository.ts 2>&1)"
+t_assert_contains "$lint_out" "export-reader.repository.ts:1 [BLOCKING] undocumented-file-exception" "reader glob mismatch blocks at the header"
+
+# 8. the markers shipped in the skill references parse: both real headers pass.
+lint_out="$(cd "$lint_repo" && env -u NJA_LINT_EXCEPTIONS_DIR bash "$LINT" apps/api/src/features/report/repositories/report.admin.repository.ts apps/api/src/features/report/repositories/export.reader.repository.ts 2>&1)"
+t_assert_not_contains "$lint_out" "undocumented-file-exception" "shipped markers document both file-level exceptions"
+t_assert_contains "$lint_out" "nja-lint: 0 blocking" "both real exception files pass against the shipped markers"
 
 unset NJA_LINT_EXCEPTIONS_DIR
 rm -rf "$lint_repo" "$lint_exc" "$lint_empty"

@@ -13,7 +13,7 @@ related_docs:
   - anti-patterns
   - backend-template
 enforcement: critical
-last_updated: "2026-11-09"
+last_updated: "2026-11-22"
 ---
 
 # Backend: Repositories
@@ -31,6 +31,7 @@ last_updated: "2026-11-09"
 - List Order
 - Error Handling
 - Exception: cross-tenant administrative read repository
+- Exception: catalogue-driven multi-entity read repository
 - Scalar rows: `readScalars()`
 
 ---
@@ -46,10 +47,10 @@ Read this file when:
 
 ## CRITICAL RULES
 
-1. **ALWAYS use `readOne` or `readMany`** - They return typed objects, never raw Neo4j records. The only exception is the documented exception below ("Exception: cross-tenant administrative read repository").
+1. **ALWAYS use `readOne` or `readMany`** - They return typed objects, never raw Neo4j records. The only exceptions are the two documented file-level exceptions below ("Exception: cross-tenant administrative read repository" and "Exception: catalogue-driven multi-entity read repository").
 2. **NEVER return raw Neo4j records** - No `result.records[0]`, except the documented exception below ("Exception: cross-tenant administrative read repository").
    A query that returns no node (counts, sums, distinct values, buckets) uses `readScalars()`, not `result.records`. See "Scalar rows: `readScalars()`" below.
-3. **ALWAYS use `{CURSOR}`** for paginated queries.
+3. **ALWAYS use `{CURSOR}`** for paginated queries. The one exception is the ordered-key page of "Exception: catalogue-driven multi-entity read repository" below; `SKIP` stays forbidden there too.
 4. **Company filtering is automatic** via `buildDefaultMatch()`. For an `isCompanyScoped: false` descriptor the predicate comes from its `tenancy` declaration: `{ via }` walks the named relationship to the owning company (or to the company node itself), `"self"` matches the company node; `"global"` and `"internal"` emit none. Never re-add a company predicate by hand in a query. See [01-entity-basics.md](01-entity-basics.md) § "Company Scope and Tenancy".
    Hand-written Cypher that links client-supplied ids bypasses the generic writers' company check: call `Neo4jService.validateRelatedNodes()` before writing (`validateExistingNodes()` checks existence only). See [01-entity-basics.md](01-entity-basics.md) § "Relationship Writes: the Company Check".
 5. **ALWAYS extend `AbstractRepository`** - Get company filtering and typed mapping for free.
@@ -61,9 +62,9 @@ Read this file when:
 ## ENFORCEMENT CHECKPOINT
 
 > **STOP — Before committing repository code, verify:**
-> 1. Does every query use `buildDefaultMatch()` or explicitly join to Company? If no, **STOP** — security vulnerability. Except the documented exception below ("Exception: cross-tenant administrative read repository").
+> 1. Does every query use `buildDefaultMatch()` or explicitly join to Company? If no, **STOP** — security vulnerability. Except the two documented exceptions below ("Exception: cross-tenant administrative read repository" and "Exception: catalogue-driven multi-entity read repository").
 > 2. Are you returning typed objects via `readOne`/`readMany`? If returning `result.records`, **STOP**. Except the documented exception below ("Exception: cross-tenant administrative read repository").
-> 3. Do paginated queries have `{CURSOR}` placeholder? If using manual SKIP/LIMIT, **STOP**.
+> 3. Do paginated queries have `{CURSOR}` placeholder? If using manual SKIP/LIMIT, **STOP**. Except the ordered-key page of "Exception: catalogue-driven multi-entity read repository" below, which uses `LIMIT` and never `SKIP`.
 > 4. Did you pass `serialiser` to `initQuery()`? If no, **STOP** — type mapping will fail.
 > 5. Does every custom write to a date/datetime property cast with `date(left($v, 10))` or `datetime($v)`? If you wrote `SET n.foo = $foo` for a temporal field, **STOP**.
 
@@ -97,6 +98,7 @@ Read this file when:
 - Missing `{CURSOR}` placeholder in paginated queries
 - Forgetting to pass `cursor` parameter to `initQuery()`
 - Treating a sibling file that maps `result.records` by hand as precedent. Only the documented exception below ("Exception: cross-tenant administrative read repository") allows it, and only when every one of its requirements holds
+- Treating a `*.reader.repository.ts` as precedent for a request-path read. "Exception: catalogue-driven multi-entity read repository" below covers whole-tenant jobs only
 
 ---
 
@@ -318,7 +320,7 @@ async findById(params: { id: string }): Promise<Gallery> {
 
 <!-- nja-lint-exception: "cross-tenant administrative read repository" files=*.admin.repository.ts rules=raw-neo4j-records,raw-neo4j-query,manual-query-no-company-scope -->
 
-This is the only allowed file-level exception to CRITICAL RULES 1, 2 and 4. Nothing else lifts them for a whole file. Decided by the owner on 2026-10-24 (see [../decisions.md](../decisions.md) § "ADR-007: Cross-Tenant Administrative Read Repositories").
+This is one of the two allowed file-level exceptions. It lifts CRITICAL RULES 1, 2 and 4; the other, "Exception: catalogue-driven multi-entity read repository" below, lifts rules 1, 3 and 4 for a different kind of file. Nothing else lifts them for a whole file. Decided by the owner on 2026-10-24 (see [../decisions.md](../decisions.md) § "ADR-007: Cross-Tenant Administrative Read Repositories").
 
 **Canonical example:** `packages/nestjs-neo4jsonapi/src/foundations/analytics/repositories/analytics.admin.repository.ts`. Its sibling `foundations/tokenusage/repositories/tokenusage.admin.repository.ts` has the same shape; in an app, `apps/api/src/features/activation/repositories/activation.admin.repository.ts` with `controllers/activation.admin.controller.ts` follows it.
 
@@ -378,6 +380,78 @@ A repository that misses any requirement is not covered by this exception, and e
 
 ---
 
+## Exception: catalogue-driven multi-entity read repository
+
+<!-- nja-lint-exception: "catalogue-driven multi-entity read repository" files=*.reader.repository.ts rules=raw-neo4j-query,manual-query-no-company-scope -->
+
+This is the second allowed file-level exception, next to "Exception: cross-tenant administrative read repository" above. It lifts CRITICAL RULES 1, 3 and 4 for one kind of file. Nothing else lifts them for a whole file. Decided by the owner on 2026-11-22 (see [../decisions.md](../decisions.md) § "ADR-008: Catalogue-Driven Multi-Entity Read Repositories").
+
+No canonical example exists yet. The first file written under this exception becomes it.
+
+### When it applies
+
+All of these must be true:
+
+- One repository reads the records of many entity types for one company, for a whole-tenant job such as an export, a migration or an audit.
+- A catalogue of entity types in code drives the reads: the job walks the catalogue and reads each type in turn.
+- The job runs in a queue worker or a scheduled job, not on a request path.
+
+It does not apply to:
+
+- a read of one or two entity types. Use their repositories.
+- anything on a request path.
+- any read across companies. That is "Exception: cross-tenant administrative read repository" above.
+- writes of any kind.
+
+### Why the normal path is wrong here
+
+- `readOne()`/`readMany()` need one serialiser and one descriptor per call. A job that reads every type in a catalogue would need a repository per type and still could not read the edges between them in one pass.
+- The entity mapper truncates integers of 2^31 or more. A whole-tenant copy must keep every stored value as it is.
+- The job runs in a worker, where CLS may not carry the company. `buildDefaultMatch()` and `initQuery()` take the company from CLS, so the scope must be passed in explicitly.
+
+### Requirements
+
+1. The file is named `*.reader.repository.ts`.
+2. The first line is exactly:
+
+   ```typescript
+   // nja-lint-ignore-file: catalogue-driven multi-entity read repository.
+   ```
+
+   followed by a rationale comment that says which job uses the file, why the per-entity path cannot serve it, and which shared reference rows (requirement 4) it reads without a company scope, listed by label.
+3. The file only reads. It never writes, not even a status or a timestamp.
+4. Every query is scoped to one company by an explicit `companyId` parameter the caller passes, bound as `MATCH (company:Company {id: $companyId})`. Never read the company from CLS. The scope shapes come from the catalogue: a direct edge from the record to the company, the company node itself, or a path through a parent that has the direct edge. A query with no company scope is allowed only for shared reference rows (rows no company owns), and only for the labels the rationale comment lists by name.
+5. Everything that changes the query text (a label, a relationship type, a property name, a direction) comes from a typed constant catalogue in code, never from request input. Values are always parameters.
+6. Rows go through `Neo4jService.readScalars()` only. Never `this.neo4j.read(...)` with hand-mapped records, and never `.records`.
+7. Pages use an ordered key, not `{CURSOR}`: `{CURSOR}` belongs to `initQuery()`, which this file does not use. The page is `WHERE n.id > $afterId ORDER BY n.id LIMIT $limit`, with `afterId` and `limit` as parameters. This is the one place a manual `LIMIT` is allowed. `SKIP` is still forbidden.
+8. No controller reads through it. A job or engine service calls it, and the endpoints that start the job carry their own role checks.
+9. The class does not need to extend `AbstractRepository` (CRITICAL RULE 5): the base class serves one descriptor and reads the company from CLS. It is an `@Injectable()` class that takes `Neo4jService`.
+
+```typescript
+// export.reader.repository.ts (shape only)
+async readPage(params: { entry: CatalogueEntry; companyId: string; afterId: string | null; limit: number }) {
+  return this.neo4j.readScalars({
+    query: `
+      MATCH (company:Company {id: $companyId})
+      MATCH (n:${params.entry.label})-[:${params.entry.companyEdge}]->(company)
+      WHERE $afterId IS NULL OR n.id > $afterId
+      WITH n ORDER BY n.id LIMIT $limit
+      RETURN n.id AS id, properties(n) AS properties
+    `,
+    queryParams: { companyId: params.companyId, afterId: params.afterId, limit: params.limit },
+    map: (row) => ({ id: String(row.id), properties: row.properties }),
+  });
+}
+```
+
+`params.entry` is an entry of the catalogue constant, so the interpolated label and relationship type are code, not input.
+
+The marker lifts two lint rules for these files: `manual-query-no-company-scope` (the file has an inline `MATCH (` and, by design, no `buildDefaultMatch()`) and `raw-neo4j-query` (every `.neo4j.readScalars(` call is one). `raw-neo4j-records` and `manual-pagination` stay on, so `.records` and `SKIP` still block.
+
+A repository that misses any requirement is not covered by this exception, and every rule above applies to it in full.
+
+---
+
 ## Scalar rows: `readScalars()`
 
 Use it when a query returns no node: counts, sums, distinct values, buckets. `readOne()`/`readMany()` cannot map those rows, because the entity factory expects nodes. Added by the owner on 2026-11-09 (see [../decisions.md](../decisions.md) § "ADR-007").
@@ -396,6 +470,7 @@ Neo4jService.readScalars<T>(params: {
 - It never replaces `readOne()`/`readMany()`. A query that returns a node still goes through them with a serialiser.
 - It applies no company scope and does not call `initQuery()`: the query runs exactly as given. A query on company-scoped labels is seeded with `initQuery()` and starts from `buildDefaultMatch()` (CRITICAL RULE 4); pass the seed's `query` and `queryParams` to `readScalars()`. `buildDefaultMatch()` needs the `$companyId` parameter and the `company` alias that `initQuery()` binds. Without them the query fails on the missing parameter, or the company predicate matches any company. The linter treats `.neo4j.readScalars(` like any raw query: a file with an inline `MATCH (` and no `buildDefaultMatch()` is `manual-query-no-company-scope`.
 - Cross-tenant admin reports still follow "Exception: cross-tenant administrative read repository" above.
+- A whole-tenant job that reads many entity types for one company follows "Exception: catalogue-driven multi-entity read repository" above. There `readScalars()` also reads rows that stand for nodes, as property maps, and the company scope is an explicit `$companyId` match instead of `buildDefaultMatch()`.
 
 ```typescript
 // Count the caller's galleries by status.

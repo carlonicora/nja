@@ -10,7 +10,7 @@ related_docs:
   - backend-03-repositories
   - frontend-03-services
 enforcement: critical
-last_updated: "2026-11-09"
+last_updated: "2026-11-22"
 ---
 
 # Anti-Patterns (DON'T DO THIS)
@@ -50,7 +50,7 @@ Read this file when:
 
 | Code Pattern | Anti-Pattern |
 |--------------|--------------|
-| `result.records[0]` | Returning raw Neo4j records. Rows with no node (counts, sums, distinct values, buckets) use `readScalars()`: [backend/03-repositories.md](backend/03-repositories.md) § "Scalar rows: `readScalars()`" (only exception: § "Exception: cross-tenant administrative read repository") |
+| `result.records[0]` | Returning raw Neo4j records. Rows with no node (counts, sums, distinct values, buckets) use `readScalars()`: [backend/03-repositories.md](backend/03-repositories.md) § "Scalar rows: `readScalars()`" (only exception for `.records`: § "Exception: cross-tenant administrative read repository"; the other file-level exception, § "Exception: catalogue-driven multi-entity read repository", reads through `readScalars()` and never touches `.records`) |
 | `WHERE company.id = $companyId` (manual) | Manual company filtering |
 | `SKIP ${offset} LIMIT ${limit}` | Manual pagination |
 | `{ data: { type: ..., attributes: ... } }` (manual) | Manual JSON:API construction |
@@ -114,7 +114,7 @@ Read this file when:
 
 | Anti-Pattern | Why It's Wrong | Correct Approach |
 |--------------|---------------|------------------|
-| Returning raw Neo4j records | No type safety, breaks serialization | Use `readOne`/`readMany` with serialiser. For rows with no node (counts, sums, distinct values, buckets) use `readScalars()`, see [backend/03-repositories.md](backend/03-repositories.md) § "Scalar rows: `readScalars()`". The only allowed exception is [backend/03-repositories.md](backend/03-repositories.md) § "Exception: cross-tenant administrative read repository"; sibling code doing the same is not precedent |
+| Returning raw Neo4j records | No type safety, breaks serialization | Use `readOne`/`readMany` with serialiser. For rows with no node (counts, sums, distinct values, buckets) use `readScalars()`, see [backend/03-repositories.md](backend/03-repositories.md) § "Scalar rows: `readScalars()`". There are two allowed file-level exceptions, both in [backend/03-repositories.md](backend/03-repositories.md): § "Exception: cross-tenant administrative read repository" (the only one that maps `.records` by hand) and § "Exception: catalogue-driven multi-entity read repository" (rows through `readScalars()` only); sibling code doing the same is not precedent |
 | Manual company filtering | Security risk, inconsistent | Use `buildDefaultMatch()` |
 | Manual pagination | Inconsistent, error-prone | Use `{CURSOR}` placeholder |
 | Request text in `ORDER BY` (`ORDER BY n.${params.orderBy}`) | Cypher injection; unvalidated fields | `parseSort()` in the service, `buildListOrderByClause()` in the repository — see [backend/03-repositories.md](backend/03-repositories.md) § "List Order" |

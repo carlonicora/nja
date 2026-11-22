@@ -28,6 +28,8 @@ If the task is to create a NEW entity (backend or frontend), use the full-chain 
 | `apps/api/src/features/*/entities/*` | `references/core-principles.md` → `references/backend/01-entity-basics.md` → `references/date-handling.md` (if any field represents a date/datetime) |
 | `apps/api/src/features/**/*.dto.ts` (or under `*/dtos/*`) | `references/backend/02-dtos.md` → `references/date-handling.md` (if any attribute is a date/datetime) |
 | `apps/api/src/features/**/*.repository.ts` (or under `*/repositories/*`) | `references/backend/03-repositories.md` → `references/anti-patterns.md` → `references/date-handling.md` (if any custom Cypher writes a date/datetime) |
+| `apps/api/src/features/**/*.processor.ts` (or under `*/processors/*`) | `references/backend/07-queue-workers.md` → `references/backend/04-services.md` |
+| `apps/api/src/features/**/*.cron.service.ts` (or under `*/crons/*`) | `references/backend/08-scheduled-jobs.md` → `references/backend/04-services.md` |
 | `apps/api/src/features/**/*.service.ts` (or under `*/services/*`) | `references/backend/04-services.md` |
 | `apps/api/src/features/**/*.controller.ts` (or under `*/controllers/*`) | `references/backend/05-controllers.md` → `references/backend/02-dtos.md` |
 | `apps/api/src/features/*/agent/**` (agent nodes, prompts, schemas — anything that calls an LLM) | `references/backend/06-llm-calls.md` → `references/backend/04-services.md` |
@@ -217,10 +219,12 @@ or `packages/*/src`:
 | `references/feature-template.md` | Feature handbook template |
 | `references/backend/01-entity-basics.md` | Entity metadata + Entity Descriptors |
 | `references/backend/02-dtos.md` | DTOs for POST/PUT request validation |
-| `references/backend/03-repositories.md` | AbstractRepository, Cypher queries, company filtering, pagination |
+| `references/backend/03-repositories.md` | AbstractRepository, Cypher queries, company filtering, pagination, the two file-level exceptions (cross-tenant admin read, catalogue-driven multi-entity read) |
 | `references/backend/04-services.md` | AbstractService, business logic, JSON:API response building |
 | `references/backend/05-controllers.md` | HTTP handlers, auth guards, cache invalidation |
 | `references/backend/06-llm-calls.md` | LLM call design: inputSchema + .describe() on every field, output schema shape rules, prompt safety, attribution, tools |
+| `references/backend/07-queue-workers.md` | BullMQ processors: queue and job names, CLS setup, the guarded run claim, progress, failure handling, retries, worker-only registration |
+| `references/backend/08-scheduled-jobs.md` | Cron services: overlap guard, worker-only registration, CLS per company, per-company error isolation, idempotence |
 | `references/backend/template.md` | Copy-paste template for new backend entities |
 | `references/frontend/01-models.md` | AbstractApiData, rehydrate(), createJsonApi() |
 | `references/frontend/02-interfaces.md` | TypeScript interfaces for models |
