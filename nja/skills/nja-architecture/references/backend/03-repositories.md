@@ -63,7 +63,7 @@ Read this file when:
 ## ENFORCEMENT CHECKPOINT
 
 > **STOP — Before committing repository code, verify:**
-> 1. Does every query use `buildDefaultMatch()` or explicitly join to Company? If no, **STOP** — security vulnerability. Except the three documented exceptions below ("Exception: cross-tenant administrative read repository", "Exception: catalogue-driven multi-entity read repository" and "Exception: catalogue-driven multi-entity write repository").
+> 1. Does every query start from `buildDefaultMatch()`? A hand-written `-[:BELONGS_TO]->(company)`, `(:Company {id: $companyId})` or other company predicate is a security finding, never an alternative (CRITICAL RULE 4). If no, **STOP** — security vulnerability. Except the three documented exceptions below ("Exception: cross-tenant administrative read repository", "Exception: catalogue-driven multi-entity read repository" and "Exception: catalogue-driven multi-entity write repository").
 > 2. Are you returning typed objects via `readOne`/`readMany`? If returning `result.records`, **STOP**. Except the documented exception below ("Exception: cross-tenant administrative read repository").
 > 3. Do paginated queries have `{CURSOR}` placeholder? If using manual SKIP/LIMIT, **STOP**. Except the ordered-key page of "Exception: catalogue-driven multi-entity read repository" below, which uses `LIMIT` and never `SKIP`.
 > 4. Did you pass `serialiser` to `initQuery()`? If no, **STOP** — type mapping will fail.

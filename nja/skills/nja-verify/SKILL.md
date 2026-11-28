@@ -136,6 +136,7 @@ In plan mode, the report names its focus, opens with the two paraphrase sections
 For each violation:
 
 - **Severity:** BLOCKING (`references/anti-patterns.md` or a layer doc explicitly forbids it, or, in plan mode, a `nja-writing-plan` execution-contract section forbids it) / DEFENCE-IN-DEPTH / COSMETIC
+  - Always BLOCKING, whatever any other text seems to allow: a query that does not start from `buildDefaultMatch()` (a hand-written `BELONGS_TO`/`:Company` join or company predicate included), and a raw `result.records` read. Only the documented exceptions in `references/backend/03-repositories.md` are exempt; naming one requires the exception's own conditions to hold.
 - **Location:** `file:line` + verbatim code
 - **Rule:** skill-doc path + section, verbatim quote
 - **Fix:** the exact replacement code, with `file:line` of the canonical skill example it mirrors
