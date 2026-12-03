@@ -6,8 +6,9 @@ They CANNOT do the steps below — do them in order. Step 1 is build-blocking.
 ## 1. Add the `ModuleId` entry (REQUIRED — build fails without it)
 
 The generated backend module does `import { ModuleId } from "@<scope>/shared"` and calls
-`this.graphRegistry.register({ descriptor, moduleId: ModuleId.<Module> })`. If `ModuleId.<Module>`
-is missing, the backend (and the shared package) **fail to compile**.
+`this.graphRegistry.register({ descriptor, moduleId: ModuleId.<Module>, service: this.<module>Service })`.
+The module constructor injects the module's own service, the one the AI write tools call for this entity.
+If `ModuleId.<Module>` is missing, the backend (and the shared package) **fail to compile**.
 
 - File: `packages/shared/src/const/module.id.ts`
 - Add: `<Module>: "<uuid>",` using the **exact same UUID** as the structure JSON `moduleId`.
