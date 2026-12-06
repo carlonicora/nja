@@ -224,7 +224,7 @@ or `packages/*/src`:
 | `references/backend/03-repositories.md` | AbstractRepository, Cypher queries, company filtering, pagination, the three file-level exceptions (cross-tenant admin read, catalogue-driven multi-entity read, catalogue-driven multi-entity write) |
 | `references/backend/04-services.md` | AbstractService, business logic, JSON:API response building |
 | `references/backend/05-controllers.md` | HTTP handlers, auth guards, cache invalidation |
-| `references/backend/06-llm-calls.md` | LLM call design: inputSchema + .describe() on every field, output schema shape rules, prompt safety, attribution, tools |
+| `references/backend/06-llm-calls.md` | LLM call design: inputSchema + .describe() on every field, output schema shape rules, prompt safety, attribution, tools, and decision-model calls (`DecisionLLMService.decide`) |
 | `references/backend/07-queue-workers.md` | BullMQ processors: queue and job names, CLS setup, the guarded run claim, progress, failure handling, retries, worker-only registration |
 | `references/backend/08-scheduled-jobs.md` | Cron services: overlap guard, worker-only registration, CLS per company, per-company error isolation, idempotence |
 | `references/backend/template.md` | Copy-paste template for new backend entities |

@@ -7,6 +7,7 @@ depends_on:
   - core-principles
 source_files:
   - "packages/nestjs-neo4jsonapi/src/core/llm/services/llm.service.ts"
+  - "packages/nestjs-neo4jsonapi/src/core/llm/services/decision.llm.service.ts"
   - "packages/nestjs-neo4jsonapi/src/agents/responder/nodes/responder.answer.node.service.ts"
   - "packages/nestjs-neo4jsonapi/src/agents/graph/tools/tool.factory.ts"
   - "apps/api/src/features/*/agent/**"
@@ -14,7 +15,7 @@ related_docs:
   - backend-04-services
   - anti-patterns
 enforcement: critical
-last_updated: "2026-08-26"
+last_updated: "2026-12-06"
 ---
 
 # Backend: LLM Calls
@@ -29,12 +30,14 @@ last_updated: "2026-08-26"
 - COMMON MISTAKES
 - RELATED FILES
 - The canonical call
+- The canonical decision call
 
 ---
 
 ## WHEN TO USE
 Read this file when:
 - Writing ANY `LLMService.call` or `LLMService.streamCall`
+- Writing ANY `DecisionLLMService.decide` (yes/no, pick-one, score judgements)
 - Creating an agent node (LangGraph or otherwise) that talks to a model
 - Writing or editing prompt files
 - Designing Zod schemas for model input or output
@@ -114,6 +117,7 @@ Read this file when:
 | Structured result, request/response? | `call` with `outputSchema` |
 | Structured result, streamed to a UI? | `streamCall` (Vercel AI SDK `streamObject`; caller drains `partialObjectStream`) |
 | Same prompt + params likely repeated? | add `cacheable: true` (Redis-keyed; a hit skips the provider entirely) |
+| Only a judgement your code branches on (relevant or not, which category, how severe), no text? | `DecisionLLMService.decide` — see "The canonical decision call" |
 
 ### Schema design
 
@@ -312,3 +316,76 @@ it("contains no dynamic placeholders (data travels via inputParams)", () => {
 ---
 
 **Next**: [template.md](./template.md) for entity scaffolding; [04-services.md](./04-services.md) for the owning service.
+
+---
+
+## The canonical decision call
+
+`DecisionLLMService.decide` asks a decision model typed questions about one
+input and returns a probability per question. It writes no text, so there is
+no output schema and no system prompt. Rules 5, 7, 8 and 9 above still apply;
+rules 1–4 are replaced by the request contract below.
+
+### Rules
+
+1. **One question per item, keyed by the item.** Never ask the model to list
+   which items it likes: the key IS the identity, so a mangled or invented id
+   is impossible. Keys: 1–64 chars `[A-Za-z0-9_-]`, prefixed per purpose
+   (`c0`, `f12`). At most 400 questions per call: slice larger sets and call
+   the slices one after another.
+2. **The item text goes in the question's `instructions`, the shared context
+   in `input`.** Both must be non-blank; filter blank items out before the
+   call instead of letting the request fail validation.
+3. **The caller owns the threshold.** The service returns probabilities and
+   never a boolean. Name the cut (`>= 0.5`) in one constant or line at the
+   call site.
+4. **`notAnswered` is no verdict, never a "no".** A refused, missing or
+   unexpected answer means the call did not answer: take the degraded path
+   for the whole call, not "not selected" for that item.
+5. **Degrade on every failure (rule 8).** `DecisionConfigurationError` (no
+   decision connection) is the normal state for an app without one: debug
+   log, old path. `DecisionCallError` (retries spent) and any other throw:
+   warn log with the node name, old path. The service already retried
+   failures (rule 9); never re-ask because a probability looks wrong.
+6. **Attribute it (rule 5).** Pass `relationshipId` / `relationshipType` /
+   `tokenUsageType` like the chat calls of the same feature, and
+   `metadata: { agentName, nodeName }`. Decision input tokens count in the
+   feature's token totals like chat tokens.
+7. **Instruction text is prompt text (rule 7).** Default templates live in the
+   backend, overridable through config, no backticks, no `${`, no tenant data;
+   the item is substituted into a `{{item}}` placeholder.
+
+### Example
+
+```typescript
+const RELEVANT = 0.5; // the caller's threshold (rule 3)
+
+const items = candidates.filter((c) => c.text.trim() !== ""); // rule 2
+const questions: Record<string, DecisionQuestion> = {};
+items.forEach((c, i) => {
+  questions[`f${i}`] = { type: "yesNo", instructions: FACT_TEMPLATE.replace("{{item}}", c.text) };
+}); // rule 1 (slice first when items.length > 400)
+
+let selected: typeof items;
+try {
+  const result = await this.decisions.decide({
+    input: `Question:\n${question}\n\nPlan:\n${plan}`, // shared context, not the items
+    questions,
+    relationshipId: campaignId,
+    relationshipType: "Campaign",
+    tokenUsageType: "my_feature",
+    metadata: { agentName: "my-feature", nodeName: "select_facts" },
+  });
+  const answers = items.map((_, i) => result.answers[`f${i}`]);
+  if (answers.some((a) => a.type !== "yesNo")) return this.oldPath(candidates); // rule 4
+  selected = items.filter((_, i) => (answers[i] as { probability: number }).probability >= RELEVANT);
+} catch (error) {
+  if (error instanceof DecisionConfigurationError) this.logger.debug("select_facts: no decision connection");
+  else this.logger.warn(`select_facts: decision call failed, old path: ${(error as Error).message}`);
+  return this.oldPath(candidates); // rule 5
+}
+```
+
+`input` above is built in code from labelled blocks; the static preamble and
+the `{{item}}` template are the overridable prompt text (rule 7).
+
