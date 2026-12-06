@@ -174,6 +174,7 @@ Read `references/anti-patterns.md` first, then the layer-specific reference for 
 ### Dates and DateTimes (cross-cutting)
 - A calendar date (no time) MUST be `type: "date"` in the entity descriptor — never `"string"`
 - A point-in-time (timestamped event) MUST be `type: "datetime"` — never `"string"`, never `"date"`
+- A time of day (no date) MUST be `type: "time"` (Neo4j `LocalTime`, `"HH:mm"` on the wire and in the frontend, cast `localtime($v)` in custom Cypher) — never `"string"`
 - Custom Cypher writes MUST cast: `date(left($v, 10))` for dates, `datetime($v)` for datetimes — the framework only auto-casts the standard `create`/`put`/`patch` path
 - DTOs MUST validate with `@IsDateString()` (never `@IsString()`) on date/datetime attributes
 - Frontend interfaces MUST type date/datetime getters as `Date` (or `Date | undefined`) and `rehydrate()` MUST parse with `new Date(...)`

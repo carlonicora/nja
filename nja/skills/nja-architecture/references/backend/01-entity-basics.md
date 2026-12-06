@@ -386,6 +386,7 @@ tenancy calls `entityTenancyRegistry.unregister(label)` between definitions (in 
 | `"boolean"` | True/false | Boolean |
 | `"date"` | Date only | Date |
 | `"datetime"` | Date and time | DateTime |
+| `"time"` | Time of day, `"HH:mm"` on the wire | LocalTime |
 | `"string[]"` | Array of strings | List<String> |
 | `"number[]"` | Array of numbers | List<Integer> |
 

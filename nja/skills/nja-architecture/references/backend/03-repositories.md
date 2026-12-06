@@ -34,6 +34,7 @@ last_updated: "2026-11-22"
 - Exception: catalogue-driven multi-entity read repository
 - Exception: catalogue-driven multi-entity write repository
 - Scalar rows: `readScalars()`
+- Scalar write results: `writeScalars()`
 
 ---
 
@@ -51,6 +52,7 @@ Read this file when:
 1. **ALWAYS use `readOne` or `readMany`** - They return typed objects, never raw Neo4j records. The only exceptions are the two documented file-level exceptions below ("Exception: cross-tenant administrative read repository" and "Exception: catalogue-driven multi-entity read repository").
 2. **NEVER return raw Neo4j records** - No `result.records[0]`, except the documented exception below ("Exception: cross-tenant administrative read repository").
    A query that returns no node (counts, sums, distinct values, buckets) uses `readScalars()`, not `result.records`. See "Scalar rows: `readScalars()`" below.
+   A write whose caller needs only a scalar back (did a guarded write land, the id it touched, a new counter value) uses `writeScalars()`. See "Scalar write results: `writeScalars()`" below.
 3. **ALWAYS use `{CURSOR}`** for paginated queries. The one exception is the ordered-key page of "Exception: catalogue-driven multi-entity read repository" below; `SKIP` stays forbidden there too.
 4. **Company filtering is automatic** via `buildDefaultMatch()`. For an `isCompanyScoped: false` descriptor the predicate comes from its `tenancy` declaration: `{ via }` walks the named relationship to the owning company (or to the company node itself), `"self"` matches the company node; `"global"` and `"internal"` emit none. Never re-add a company predicate by hand in a query. See [01-entity-basics.md](01-entity-basics.md) § "Company Scope and Tenancy".
    Hand-written Cypher that links client-supplied ids bypasses the generic writers' company check: call `Neo4jService.validateRelatedNodes()` before writing (`validateExistingNodes()` checks existence only). See [01-entity-basics.md](01-entity-basics.md) § "Relationship Writes: the Company Check".
@@ -100,6 +102,7 @@ Read this file when:
 - Forgetting to pass `cursor` parameter to `initQuery()`
 - Treating a sibling file that maps `result.records` by hand as precedent. Only the documented exception below ("Exception: cross-tenant administrative read repository") allows it, and only when every one of its requirements holds
 - Treating a `*.reader.repository.ts` as precedent for a request-path read. "Exception: catalogue-driven multi-entity read repository" below covers whole-tenant jobs only
+- Returning a node's properties through `writeScalars()` and building the entity by hand. A caller that needs the entity gets it from `writeOne()` with `buildReturnStatement()`, or from a `readOne()` after the write
 - Treating a `*.writer.repository.ts` as precedent for an ordinary write. "Exception: catalogue-driven multi-entity write repository" below covers whole-tenant jobs only; every other write goes through the entity's own repository
 
 ---
@@ -570,6 +573,50 @@ async countByStatus(): Promise<{ status: string; total: number }[]> {
     queryParams: query.queryParams,
     map: (row) => ({ status: String(row.status), total: Number(row.total) }),
   });
+}
+```
+
+---
+
+## Scalar write results: `writeScalars()`
+
+Use it for a write whose caller needs only a scalar back: whether a guarded write landed, the id it touched, a new counter value. It is the write twin of `readScalars()`. Added by the owner on 2026-12-02 (see [../decisions.md](../decisions.md) § "ADR-010").
+
+```typescript
+Neo4jService.writeScalars<T>(params: {
+  query: string;
+  queryParams?: Record<string, unknown>;
+  map: (row: Neo4jScalarRow) => T;
+}): Promise<T[]>
+```
+
+Why not `writeOne()`: it needs a serialiser and a full `buildReturnStatement()`. The return statement's required matches (the author, the owning company, a to-one link) can match nothing for a node the write just changed, so the row is dropped and the caller reads "nothing written" for a write that committed. A guarded write (the queue worker's failure write, a status move that only fires from given statuses) must know for certain whether it landed.
+
+- The rows are converted exactly as in `readScalars()`: driver integers become `number`, temporal values become ISO strings.
+- Same scope rule as `readScalars()`: it applies no company scope and does not call `initQuery()`. Seed with `initQuery({ serialiser })`, start from `buildDefaultMatch()` (CRITICAL RULE 4), append the write, and pass the seed's `query` and `queryParams`. The linter treats `.neo4j.writeScalars(` like any raw query.
+- Return scalars only: the node id, a count, a flag. Never return a node or its property map to stand in for the entity. A caller that needs the entity uses `writeOne()` with `buildReturnStatement()`, or reads it with `readOne()` after the write.
+- Every other write rule holds: parameters only, date and datetime casts (CRITICAL RULE 7), and in a queue worker the run token and lock-then-check order of [07-queue-workers.md](07-queue-workers.md) § "The guarded transition".
+- An empty result means the write matched nothing and changed nothing. The caller decides from it (skip the broadcast, report "not claimed").
+
+```typescript
+// Fail the session's recap only while it is still in progress. Returns whether the write landed.
+async markFailedIfInProgress(params: { id: string; from: string[]; reason: string }): Promise<boolean> {
+  const query = this.neo4j.initQuery({ serialiser: SessionDescriptor.model });
+  query.queryParams = { ...query.queryParams, searchValue: params.id, from: params.from, failed: "failed", reason: params.reason };
+  query.query += `
+    ${this.buildDefaultMatch({ searchField: "id" })}
+    SET ${sessionMeta.nodeName}.failLock = datetime()
+    WITH ${sessionMeta.nodeName}
+    WHERE ${sessionMeta.nodeName}.recapStatus IN $from
+    SET ${sessionMeta.nodeName}.recapStatus = $failed, ${sessionMeta.nodeName}.recapFailureReason = $reason
+    RETURN ${sessionMeta.nodeName}.id AS id
+  `;
+  const rows = await this.neo4j.writeScalars({
+    query: query.query,
+    queryParams: query.queryParams,
+    map: (row) => String(row.id),
+  });
+  return rows.length > 0;
 }
 ```
 

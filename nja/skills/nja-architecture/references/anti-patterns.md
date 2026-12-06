@@ -50,7 +50,7 @@ Read this file when:
 
 | Code Pattern | Anti-Pattern |
 |--------------|--------------|
-| `result.records[0]` | Returning raw Neo4j records. Rows with no node (counts, sums, distinct values, buckets) use `readScalars()`: [backend/03-repositories.md](backend/03-repositories.md) § "Scalar rows: `readScalars()`" (only exception for `.records`: § "Exception: cross-tenant administrative read repository"; the other file-level exception, § "Exception: catalogue-driven multi-entity read repository", reads through `readScalars()` and never touches `.records`) |
+| `result.records[0]` | Returning raw Neo4j records. Rows with no node (counts, sums, distinct values, buckets) use `readScalars()`: [backend/03-repositories.md](backend/03-repositories.md) § "Scalar rows: `readScalars()`"; a write that needs only a scalar back uses `writeScalars()`: § "Scalar write results: `writeScalars()`" (only exception for `.records`: § "Exception: cross-tenant administrative read repository"; the other file-level exception, § "Exception: catalogue-driven multi-entity read repository", reads through `readScalars()` and never touches `.records`) |
 | `WHERE company.id = $companyId` (manual) | Manual company filtering |
 | `SKIP ${offset} LIMIT ${limit}` | Manual pagination |
 | `{ data: { type: ..., attributes: ... } }` (manual) | Manual JSON:API construction |

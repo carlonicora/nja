@@ -121,6 +121,21 @@ TS
 lint_out="$(cd "$lint_repo" && bash "$LINT" apps/api/src/features/report/repositories/scoped.repository.ts 2>&1)"
 t_assert_not_contains "$lint_out" "manual-query-no-company-scope" "readScalars with buildDefaultMatch is not flagged"
 
+# 6c. writeScalars() is a raw query too: without buildDefaultMatch() it has no company scope.
+cat > "$lint_dir/scalarwrite.repository.ts" <<'TS'
+export class ScalarWriteRepository {
+  async fail() {
+    return this.neo4j.writeScalars({
+      query: `MATCH (n:Report) SET n.status = $failed RETURN n.id AS id`,
+      map: (row) => String(row.id),
+    });
+  }
+}
+TS
+lint_out="$(cd "$lint_repo" && bash "$LINT" apps/api/src/features/report/repositories/scalarwrite.repository.ts 2>&1)"
+t_assert_contains "$lint_out" "scalarwrite.repository.ts:4 [BLOCKING] manual-query-no-company-scope" "writeScalars with MATCH and no buildDefaultMatch is blocking"
+t_assert_contains "$lint_out" "scalarwrite.repository.ts:3 [WARN] raw-neo4j-query" "writeScalars is a raw-neo4j-query warning"
+
 # 7. the catalogue-driven reader exception skips its listed rules on a matching file.
 cat > "$lint_dir/export.reader.repository.ts" <<'TS'
 // nja-lint-ignore-file: catalogue-driven multi-entity read repository.

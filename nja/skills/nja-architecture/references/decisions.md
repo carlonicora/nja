@@ -10,7 +10,7 @@ related_docs:
   - core-principles
   - anti-patterns
 enforcement: recommended
-last_updated: "2026-11-22"
+last_updated: "2026-12-02"
 ---
 
 # Architecture Decision Records
@@ -18,6 +18,7 @@ last_updated: "2026-11-22"
 ## Contents
 
 - Decision Template
+- ADR-010: Scalar Write Results
 - ADR-009: Catalogue-Driven Multi-Entity Write Repositories
 - ADR-008: Catalogue-Driven Multi-Entity Read Repositories
 - ADR-007: Cross-Tenant Administrative Read Repositories
@@ -56,6 +57,31 @@ What is the change we're making?
 ### Consequences
 What are the positive and negative results of this decision?
 ```
+
+---
+
+## ADR-010: Scalar Write Results
+
+**Date:** 2026-12-02
+**Status:** Accepted
+
+### Context
+Guarded writes (a queue worker's failure write, a status move allowed only from given statuses) must know whether they landed: the caller skips its broadcast or reports "not claimed" when nothing changed. `writeOne()` needs a serialiser and a full `buildReturnStatement()`, whose required matches can match nothing for the node just written, so the row is dropped and a committed write reads as "nothing written". The library already exposed `Neo4jService.writeScalars()` for this, used in several repositories, but the skill did not document it, so audits flagged every use.
+
+### Decision
+`Neo4jService.writeScalars()` is the documented way to run a write whose caller needs only scalars back (the id touched, a count, a flag). It is the write twin of `readScalars()` (ADR-007's scalar rows): the query is seeded with `initQuery({ serialiser })` and starts from `buildDefaultMatch()`, it returns scalars only, never a node standing in for the entity. The rules live in [backend/03-repositories.md](backend/03-repositories.md) § "Scalar write results: `writeScalars()`".
+
+### Alternatives Considered
+| Option | Pros | Cons |
+|--------|------|------|
+| `writeScalars()` with the `readScalars()` scope rules (chosen) | The caller learns exactly whether the write landed; same scope and lint rules as reads | One more raw-query entry point to watch |
+| `writeOne()` with `buildReturnStatement()` | Typed entity back | A required match in the return statement can drop the row of a committed write |
+| `write()` and `result.records` | Works | Raw records, forbidden by CRITICAL RULE 2 |
+
+### Consequences
+- A repository may call `writeScalars()` for a write that needs only scalars back; an audit does not flag it
+- The linter treats `.neo4j.writeScalars(` as a raw query, like `readScalars()`
+- A caller that needs the entity still uses `writeOne()` or a `readOne()` after the write
 
 ---
 

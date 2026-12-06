@@ -284,6 +284,7 @@ It sets up its own CLS, because it runs outside `process()`, and it never throws
 
 - A job whose run bills model calls or notifies the user does not retry: the queue keeps BullMQ's default `attempts: 1` and the worker sets `maxStalledCount: 0`. A second run would bill and notify again.
 - A retry is a new run. The user starts it, the service claims again (from the failed status) with a new token, and adds a new job. The old run's token no longer matches, so any late write from it lands nowhere.
+- One accepted exception: a long model-generation job may retry through BullMQ when a failed attempt has notified nobody. The user is notified only after the job's last write succeeds, so a retry repeats model calls but never a notification. The queue sets `attempts` and `backoff` explicitly, the record is marked failed only on the final attempt (or on every attempt, if each new attempt resets it), and the class comment says the job retries on purpose. The judicial act and judicial act review processors of the a360ai app (`apps/api/src/features/strategies/judicial-act/processors/judicial-act.processor.ts`, `judicial-act-review/processors/judicial-act-review.processor.ts`) are the two cases. They do not take a run claim. A job that notifies or bills the user for each attempt still never retries.
 - Where a job can safely run twice, the library's `how-to.processor.ts` shows the other shape: the processor takes a claim itself, returns when the claim is held, and gives the claim back in a `catch` before rethrowing, so a BullMQ retry finds it free.
 
 ---
@@ -314,6 +315,7 @@ It sets up its own CLS, because it runs outside `process()`, and it never throws
 - Its own feature's repository for a plain read by id.
 - `WebSocketService` to push the result.
 - Never another feature's repository, and never a raw query.
+- One exception: the processor may pass `Neo4jService` to the company configuration loader (`configurations.loadConfigurations({ neo4j: this.neo4j })`), as the reference does. The query runs inside the loader, not in the processor.
 
 ---
 
