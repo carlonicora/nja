@@ -30,8 +30,8 @@ nja_resolve_root() {
 # nja_workspaces <root>
 # One repo-relative directory per line: "." (the root manifest) plus every
 # directory matched by the `packages:` globs that holds a package.json.
-# Hardcoding the six historical paths is what left a360ai (three apps, no
-# scripts/update.sh) unswept — always discover.
+# Hardcoding the historical paths is what left an app with three apps and no
+# scripts/update.sh unswept — always discover.
 nja_workspaces() {
   local root="$1" yaml="$1/pnpm-workspace.yaml"
   [ -f "$yaml" ] || return 1

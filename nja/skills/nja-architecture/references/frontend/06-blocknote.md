@@ -256,8 +256,8 @@ keep the flag in sync.
 />
 ```
 
-Reference implementations: wyrdli `ClueEditor.tsx` (two form fields) and
-a360ai `OpportunityEditor.tsx` (container-driven `notes`).
+The same wiring works for an editor bound to two form fields and for a
+container that drives a single `notes` field.
 
 ---
 

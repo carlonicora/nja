@@ -17,7 +17,7 @@ You write the generator's output for the next agent, not for a human. It will be
 In an nja monorepo you can skip most of the interview. Assume, then confirm against the repo:
 
 - **Surface:** the Next.js web app (`apps/web`) is primary; the NestJS API (`apps/api`) is the secondary surface worth driving directly for data assertions.
-- **Run:** `pnpm dev` from the repo root. **Read the ports; never assume them.** `API_PORT` in the repo-root `.env` is the API port and the web port is `API_PORT + 1`; `APP_URL` and `NEXT_PUBLIC_API_URL` give the real hosts, which do not follow one pattern (a360ai serves `avvocato360.test`, not its repo name).
+- **Run:** `pnpm dev` from the repo root. **Read the ports; never assume them.** `API_PORT` in the repo-root `.env` is the API port and the web port is `API_PORT + 1`; `APP_URL` and `NEXT_PUBLIC_API_URL` give the real hosts, which do not follow one pattern (an app's host can differ from its repo name).
 - **Drive:** **`playwright-cli`**, never the Playwright library and never a browser MCP. Load the page twice and the session is already logged in. Ask the user for credentials once, then record in the generated skill **only where they live** — the `.env` variable names, or `.env.e2e` — never the values. `.claude/` is tracked in these repos, so a credential written into the generated skill is a credential committed.
 - **Observe:** screenshots, the API's JSON:API response bodies, Cypher against Neo4j, and `docker compose` service logs.
 - **Isolate:** worktrees run their own ports. Check what is already listening with `lsof -iTCP:<port> -sTCP:LISTEN` before starting anything.

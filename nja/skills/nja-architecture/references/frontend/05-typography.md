@@ -86,7 +86,7 @@ DetailField:   { label: string; value?: ReactNode; horizontal?: boolean; labelWi
 
 ## TEXT-COLOR TOKENS
 
-Reference values (a360ai `apps/web/src/app/globals.css`; per-app values may differ — check the app's `docs/UI.md`):
+Reference values (from an app's `apps/web/src/app/globals.css`; per-app values may differ — check the app's `docs/UI.md`):
 
 | Token | Class | Light | Dark |
 |-------|-------|-------|------|

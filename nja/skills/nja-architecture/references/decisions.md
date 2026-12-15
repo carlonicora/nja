@@ -10,7 +10,7 @@ related_docs:
   - core-principles
   - anti-patterns
 enforcement: recommended
-last_updated: "2026-12-02"
+last_updated: "2026-12-15"
 ---
 
 # Architecture Decision Records
@@ -18,6 +18,7 @@ last_updated: "2026-12-02"
 ## Contents
 
 - Decision Template
+- ADR-011: Exceptions to the Scoped RBAC Path Rules
 - ADR-010: Scalar Write Results
 - ADR-009: Catalogue-Driven Multi-Entity Write Repositories
 - ADR-008: Catalogue-Driven Multi-Entity Read Repositories
@@ -57,6 +58,36 @@ What is the change we're making?
 ### Consequences
 What are the positive and negative results of this decision?
 ```
+
+---
+
+## ADR-011: Exceptions to the Scoped RBAC Path Rules
+
+**Date:** 2026-12-15
+**Status:** Accepted
+
+### Context
+Five kinds of code break a written path rule on purpose. Without a written exception, every audit flags them.
+
+### Decision
+Each is a narrow exception with its reason. Nothing else is covered.
+
+1. `RbacPermissionRepository.findRoleIdsForUser` writes its company predicate by hand. Role loading runs before roles exist and is not an entity read. See [backend/03-repositories.md](backend/03-repositories.md) § "Named method exceptions to CRITICAL RULE 4".
+2. `UserRepository.findManyByCompany` starts from the URL's company, so a platform administrator can list another company. The controller refuses other companies to anyone else, and the User read rule still applies. Same section.
+3. `skipRule` on `buildDescriptorMatch` is allowed for integrity checks that must see records the caller's path hides and for system reads. Never for a read returned to the caller. See [backend/03-repositories.md](backend/03-repositories.md) § "Skipping the rule: `skipRule`".
+4. A write whose only check is an explicit `@Roles(...)` may run under `runAsSystem()` when the role must reach records its path does not. See [backend/03-repositories.md](backend/03-repositories.md) § "System work".
+5. `assertRecordAccess` at service entry is the whole check when another label's repository makes the write, or when the write is a system side effect of an action already checked. See [backend/03-repositories.md](backend/03-repositories.md) § "Access checked before another repository's write".
+
+### Alternatives Considered
+| Option | Pros | Cons |
+|--------|------|------|
+| Narrow written exceptions (chosen) | Audits stop flagging deliberate code; the limits are written down | Five more cases an auditor must know |
+| Rewrite each to the standard form | No exceptions | Role loading has no rules yet; an admin listing and an integrity count need records the path hides; a gated role would lose an ability; another label's repository has no `withRecordAccess` for the record |
+| Leave them unlisted | Nothing to write | Every audit flags them again |
+
+### Consequences
+- An audit does not flag code that meets one of the five
+- Code that only looks like them is not covered and is a finding
 
 ---
 
@@ -165,7 +196,7 @@ One documented file-level exception: a `*.admin.repository.ts` that opens with `
 **Status:** Accepted
 
 ### Context
-`isCompanyScoped: false` removes the company predicate from every read. Entities that also carry a `description` are listed by the graph catalog and reachable through the assistant and the MCP tools. In a360ai, 48 such descriptors (companies, activity logs, research messages, portal records…) were readable across tenants through `search_entities`, and nothing in the framework distinguished "shared reference data" from "tenant data whose company is one hop away" from "never expose this".
+`isCompanyScoped: false` removes the company predicate from every read. Entities that also carry a `description` are listed by the graph catalog and reachable through the assistant and the MCP tools. In one app, 48 such descriptors (companies, activity logs, research messages, portal records…) were readable across tenants through `search_entities`, and nothing in the framework distinguished "shared reference data" from "tenant data whose company is one hop away" from "never expose this".
 
 ### Decision
 An unscoped described descriptor must declare `tenancy`: `"global"` (shared reference data), `{ via: "<relationship key>" }` (one hop to a company-scoped entity or to the company node; `buildDefaultMatch()` emits the predicate), `"self"` (the company entity), or `"internal"` (never catalogued). `defineEntity` throws without it and `GraphCatalogService.buildCatalog()` refuses an undeclared or mis-targeted type at boot. Module visibility is bound to the token's company (`findModuleIdsForUser(userId, companyId)`), not to the union of the user's companies.
@@ -175,7 +206,7 @@ An unscoped described descriptor must declare `tenancy`: `"global"` (shared refe
 |--------|------|------|
 | Mandatory `tenancy` on unscoped described entities (chosen) | The leak becomes a boot error; one declaration documents the intent; predicate lives in `buildDefaultMatch()` like the company one | Breaking change: every nja app must declare it (apps have 0–80 such descriptors) |
 | Catalog-only exclusion of unscoped types | No descriptor changes | HTTP reads stay unscoped; reference data (laws, tariffs) disappears from the assistant |
-| Reuse `chat.scope` for tenancy | No new key | `chat.scope` is the proceeding/campaign scope of a chat run and is inert without a scope id; reusing it broke the judgement lookup |
+| Reuse `chat.scope` for tenancy | No new key | `chat.scope` is the domain scope of a chat run and is inert without a scope id; reusing it broke the judgement lookup |
 | Per-repository overrides | Local, no framework change | Invisible to the catalog; the next unscoped entity leaks again |
 
 ### Consequences
@@ -206,7 +237,7 @@ Implement RBAC using Neo4j relationship patterns: `(User)-[:HAS_ROLE]->(Role)-[:
 | External RBAC service (e.g., Casbin) | Separation of concerns | Network hop, added infrastructure, not graph-native |
 
 ### Consequences
-- Permissions checked at service/controller level via guards
+- Paths enforced in the repository (`buildDefaultMatch()` and the library writes); `false` by the request gate
 - All queries already scoped by company; now also by permission
 - Role management UI in admin section
 - Migration needed to seed default roles and permissions

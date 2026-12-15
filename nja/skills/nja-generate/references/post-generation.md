@@ -31,6 +31,7 @@ New controller routes need RBAC entries.
 - Run: `pnpm --filter <api-app> generate:rbac-paths`
 - This rebuilds the module-id map and `src/features/rbac/module-relationships.map.ts`.
 - The declarative permission matrix lives at `apps/api/src/rbac/permissions.ts` (see `apps/api/CLAUDE.md` "RBAC"). New modules typically need permission entries before their routes are usable.
+- A path in `permissions.ts` is enforced by the API as soon as it is there: reads are filtered and writes outside it are refused.
 
 ## 4. Complete i18n (if `languages` did not include `"it"`)
 

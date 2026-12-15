@@ -83,6 +83,7 @@ For each task, list what it changes (fields, defaults, routes, labels, behaviour
 - every code snippet in the plan (type signatures, DTOs, descriptors, Cypher, controller routes, model methods) against the layer reference docs, exactly as if it were code in scope;
 - the "Shared Contracts" / "Canonical names" sections against the relevant Decision Matrix;
 - every recorded decision: it must cite a skill section, or say who decided and when;
+- every read or write on a label with a scoped RBAC path against `references/backend/03-repositories.md` CRITICAL RULE 8 and § "Scoped RBAC paths": a custom read starts from `buildDefaultMatch({ action })` or adds `securityService.recordAccess()` for another label; a custom write goes through `withRecordAccess` (or `assertLinkable` plus the create read-back); system work runs in `securityService.runAsSystem()`; `/*rbac:exempt <reason>*/` only on a system read; `skipRule` only as § "Skipping the rule: `skipRule`" allows; `assertRecordAccess` alone only in the cases of § "Access checked before another repository's write"; `runAsSystem()` under an `@Roles` gate only as § "System work" allows; `@RbacSafeOverride()` only on an override that calls the library helpers. A raw `MATCH (n:Label {id: $id})` write on a path label, and an override of a library read or write on a path label without the helpers and `@RbacSafeOverride()`, are findings (`references/anti-patterns.md` § "Backend Anti-Patterns");
 
 Findings:
 
@@ -136,7 +137,7 @@ In plan mode, the report names its focus, opens with the two paraphrase sections
 For each violation:
 
 - **Severity:** BLOCKING (`references/anti-patterns.md` or a layer doc explicitly forbids it, or, in plan mode, a `nja-writing-plan` execution-contract section forbids it) / DEFENCE-IN-DEPTH / COSMETIC
-  - Always BLOCKING, whatever any other text seems to allow: a query that does not start from `buildDefaultMatch()` (a hand-written `BELONGS_TO`/`:Company` join or company predicate included), and a raw `result.records` read. Only the documented exceptions in `references/backend/03-repositories.md` are exempt; naming one requires the exception's own conditions to hold.
+  - Always BLOCKING, whatever any other text seems to allow: a query that does not start from `buildDefaultMatch()` (a hand-written `BELONGS_TO`/`:Company` join or company predicate included), and a raw `result.records` read. Only the documented exceptions in `references/backend/03-repositories.md` are exempt (the file-level exceptions and § "Named method exceptions to CRITICAL RULE 4"); naming one requires the exception's own conditions to hold.
 - **Location:** `file:line` + verbatim code
 - **Rule:** skill-doc path + section, verbatim quote
 - **Fix:** the exact replacement code, with `file:line` of the canonical skill example it mirrors

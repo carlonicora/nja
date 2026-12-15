@@ -341,7 +341,7 @@ query; the company defaults to the one in CLS. `validateExistingNodes` is unchan
 
 ```typescript
 await this.neo4j.validateRelatedNodes({
-  nodes: params.proceedingIds.map((id) => ({ id, label: proceedingMeta.labelName })),
+  nodes: params.orderIds.map((id) => ({ id, label: orderMeta.labelName })),
 });
 ```
 
@@ -355,7 +355,7 @@ comment naming the owner:
 ```typescript
 isCompanyScoped: false,
 tenancy: "internal",
-// Another view of the label: the CRM Proceeding descriptor sets what a relationship write to it is checked against.
+// Another view of the label: the Order descriptor sets what a relationship write to it is checked against.
 isProjection: true,
 ```
 
@@ -364,7 +364,7 @@ Registering a label again with IDENTICAL tenancy is allowed. Registering it with
 imports the descriptor:
 
 ```text
-entityTenancyRegistry: label "Proceeding" is registered by "proceedings" and "portal-proceedings" with different tenancy. Mark the descriptor that is another view of the label with isProjection: true.
+entityTenancyRegistry: label "Order" is registered by "orders" and "portal-orders" with different tenancy. Mark the descriptor that is another view of the label with isProjection: true.
 ```
 
 Fix it by marking the non-owner descriptor `isProjection: true`. Never fix it by changing the owner's tenancy
@@ -372,7 +372,7 @@ to match the projection. Before 6.6.1 the last descriptor registered for a label
 loaded after the owner silently turned the label's check into existence only; vitest `fast` projects share
 one module registry per worker, so in tests the clash depended on file order.
 
-Guard it in the app with a label-tenancy spec (a360ai: `apps/api/src/common/tenancy/label-tenancy.spec.ts`):
+Guard it in the app with a label-tenancy spec beside the app's tenancy setup:
 import the app's root feature modules as `main.ts` does and assert `relatedNodeRuleForLabel(<label>)` for each
 label that has a projection. A spec that calls `defineEntity` repeatedly with ONE fixture label and different
 tenancy calls `entityTenancyRegistry.unregister(label)` between definitions (in `afterEach`, and inside loops).

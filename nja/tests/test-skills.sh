@@ -170,9 +170,9 @@ else t_fail "no skill instructs a pattern kill" "$(printf '%s' "$badkill" | head
 
 # ── ports and hosts are read, never hardcoded ─────────────────────────────
 #
-# Real values: a360ai 3400/3401 on avvocato360.test, wyrdli 3950/3951,
-# neural-erp 3300/3301. No pattern covers them, so a skill that states one
-# teaches an agent to look in the wrong place.
+# Real values differ per app, and an app's host need not match its repo
+# name. No pattern covers them, so a skill that states one teaches an agent
+# to look in the wrong place.
 
 badport="$(grep -rInE '3[0-9]xx|34xx|33xx' "$SKILLS_DIR" --include='*.md' 2>/dev/null || true)"
 if [ -z "$badport" ]; then t_pass "no skill hardcodes a port pattern"
@@ -216,7 +216,7 @@ else t_fail "no skill assumes a fixed base branch in a git diff" "$(printf '%s' 
 
 # The failure mode is a path list an agent is told to walk, not a dated note
 # recording what was true on a day. Only the former goes stale as instruction.
-roster="$(grep -rIn '~/Development/{\|Development/a360ai.*Development/wyrdli' \
+roster="$(grep -rInE '~/Development/\{|Development/[A-Za-z0-9_.-]+.*Development/[A-Za-z0-9_.-]+' \
   "$SKILLS_DIR" --include='*.md' 2>/dev/null || true)"
 if [ -z "$roster" ]; then t_pass "no skill hardcodes the fleet roster"
 else t_fail "no skill hardcodes the fleet roster" "$(printf '%s' "$roster" | head -3)"; fi

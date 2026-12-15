@@ -205,8 +205,8 @@ incident (§3, above) it exists to catch.
   container this is wrong on every axis: it needs network access, it
   mutates an image meant to be immutable, and — because the implicit
   install carries no `--ignore-scripts` — it runs the root `prepare`
-  script with `devDependencies` absent. **This is what crash-looped the
-  a360ai web container on 2026-08-05**: `pnpm install --production` →
+  script with `devDependencies` absent. **This is what crash-looped an
+  app's web container on 2026-08-05**: `pnpm install --production` →
   `prepare$ husky` → husky is a devDependency → `sh: husky: not found` →
   exit 1. Only production images that start via `pnpm run` are affected;
   targets that run `node dist/main` directly are not. Set
@@ -278,8 +278,8 @@ drift check this way the first time — the mistake is easy to repeat.
 
 ## 7. The TypeScript 6 / NestJS 12 migration
 
-Done fleet-wide on 2026-08-30/31 (wyrdli, a360ai, neural-erp, only35, dreamer,
-plus `create-carlonicora-app`'s template). Everything below is a measured
+Done fleet-wide on 2026-08-30/31 (every app in the fleet, plus
+`create-carlonicora-app`'s template). Everything below is a measured
 failure from that run, not a prediction.
 
 ### The claim this section replaces
@@ -406,7 +406,7 @@ from the chain — so a subclass keeps its base's injection **tokens** but loses
 its base's **optional markers**, and the dependency resolves `undefined`.
 
 **This is in neither the v12 release notes nor the official migration guide.**
-It broke three sites in a360ai, one of which would have killed API boot rather
+It broke three sites in one app, one of which would have killed API boot rather
 than a test. Suspect it for any class extending a package-provided class; the
 fix is to re-declare `@Optional()` on the subclass.
 
@@ -414,7 +414,7 @@ fix is to re-declare `@Optional()` on the subclass.
 
 `pnpm dev` runs api and worker together, and `nest-cli.json`'s `deleteOutDir`
 fires at each one's startup, so one watcher wipes the directory the other is
-loading from. Observed as `Cannot find module './load-env'` and, in a360ai's
+loading from. Observed as `Cannot find module './load-env'` and, in a
 corpus app, `CircularDependencyException` from a half-written tree. The window
 is narrow — five consecutive clean boots did **not** reproduce it — so clean
 runs do not disprove it. Design it out: give the worker its own `outDir` via a

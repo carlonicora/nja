@@ -63,7 +63,7 @@ With identical targets fleet-wide, the *pattern* of failures is evidence:
 |---|---|---|
 | N−1 green, one red | the member's own code, not the sweep | run the lazy-baseline dance **for that member only** |
 | All red | the sweep | bisect the ledger — cheaper than N baselines |
-| A subset red | a shared trait of the failing members | group by what they share (app layout, an optional package, a third app like `a360ai`'s `corpus`) — usually names the culprit with no baseline run at all |
+| A subset red | a shared trait of the failing members | group by what they share (app layout, an optional package, a third app such as a corpus service) — usually names the culprit with no baseline run at all |
 
 The expensive stash / reinstall / re-boot / restore baseline is a **targeted
 tool**, not a reflex. Running it N times is the mistake this table exists to

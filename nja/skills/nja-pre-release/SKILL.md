@@ -78,7 +78,7 @@ detection — not the presence of a `test:e2e` script.
 > runner it can still be `vitest run --passWithNoTests`, which passes without
 > running anything and reports a green e2e that tested nothing.
 >
-> `pnpm e2e:dash` (a360ai) is **not** a runner either. It is an interactive
+> An e2e dashboard script, where a repo has one, is **not** a runner either. It is an interactive
 > dashboard that serves a page and waits for a human to click Run; it spawns
 > `scripts/e2e.sh` underneath. Call `scripts/e2e.sh` directly.
 
@@ -93,13 +93,13 @@ E2E_SHARDS=<n> ./scripts/e2e.sh   # n stacks; E2E_SHARDS=1 is one stack, full su
 **It is slow and it is supposed to be.** It builds the api once into
 `apps/api/dist-e2e` and the web once per shard, recreates each shard's
 databases, starts each shard's worker alone and waits for its migrations, then
-starts api and web and runs one Playwright shard per stack. In a360ai that is
+starts api and web and runs one Playwright shard per stack. In a large app that is
 3 to 5 minutes before the first test, then hundreds of tests. Let it finish.
 Do not add your own timeout that fires before it can possibly pass, and do not
 read the build or boot phase as a hang.
 
 Every log line carries its shard and process: `[s<k>:api]`, `[s<k>:worker]`,
-`[s<k>:web]`, `[s<k>:pw]` (and `[s<k>:corpus]` in a360ai). At the end the
+`[s<k>:web]`, `[s<k>:pw]` (and one per extra app, such as `[s<k>:corpus]`). At the end the
 runner merges the shards' blob reports into `apps/web/playwright-report` and
 prints each shard's exit code, duration and peak memory, plus the boot and
 total wall time. It exits non-zero when any shard failed, or when the network

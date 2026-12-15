@@ -39,7 +39,7 @@ Writes documentation only. Touches no `.spec.ts`, no app source.
 
 The user names a route (`/accounts`) or a file. Map one to the other under
 `apps/web/src/app/[locale]/…/page.tsx`. If the route is dynamic
-(`/proceedings/[id]`), say which concrete instance the tests will use and where
+(`/orders/[id]`), say which concrete instance the tests will use and where
 that instance comes from — a seeded fixed id, not whatever happens to be in the
 database.
 
@@ -67,10 +67,10 @@ decision.
 
 ### 4. Allocate IDs
 
-The format is `<PREFIX>-<NN>`, e.g. `MKT-03`, `PRC-11`.
+The format is `<PREFIX>-<NN>`, e.g. `MKT-03`, `ORD-11`.
 
 - **Prefix** — the page's domain. Reuse the existing prefix for that domain;
-  a360ai has ~20 (`SET FND MKT LAW ADM AUTH PRC CRM OPP TSK COM QTE DOC PRT` …).
+  a mature suite can have twenty or more (`SET FND MKT ADM AUTH CRM TSK DOC` …).
   Propose a **new** prefix only when the page belongs to no existing domain, and
   say so in the report rather than inventing one silently.
 - **Number** — the next free one for that prefix. **Scan every entry in the

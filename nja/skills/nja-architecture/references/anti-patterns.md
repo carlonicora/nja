@@ -10,7 +10,7 @@ related_docs:
   - backend-03-repositories
   - frontend-03-services
 enforcement: critical
-last_updated: "2026-11-22"
+last_updated: "2026-12-14"
 ---
 
 # Anti-Patterns (DON'T DO THIS)
@@ -125,6 +125,8 @@ Read this file when:
 | `type: "string"` for a calendar field in the descriptor | Cypher temporal operators (`<`, `duration.between`) break on String | `type: "date"` (or `"datetime"`) — see [date-handling.md](date-handling.md) |
 | Custom Cypher `SET n.foo = $foo` for a date/datetime field | Bypasses framework auto-cast, stores a String | Cast in the query: `SET n.foo = date(left($foo, 10))` or `datetime($foo)` |
 | DTO uses `@IsString()` for a date/datetime attribute | Accepts non-date input, no validation | `@IsDateString()` |
+| Raw `MATCH (n:Label {id: $id})` write on a label with a scoped RBAC path | Skips the path: the caller changes a record outside it | Start from `buildDefaultMatch()` and run the write through `withRecordAccess` — see [backend/03-repositories.md](backend/03-repositories.md) § "Scoped RBAC paths" |
+| Overriding a library read or write on a path label without the helpers and `@RbacSafeOverride()` | Boot fails, naming the label, class and method; without the helpers the override drops the path rule | Call the library's method or the helpers (`buildDefaultMatch()`, `withRecordAccess`, `assertLinkable`) and mark the override `@RbacSafeOverride()` — see [backend/03-repositories.md](backend/03-repositories.md) § "Scoped RBAC paths" |
 | Unscoped described descriptor without `tenancy` | Boot error; before 5.0.0 a silent cross-tenant exposure through the assistant and MCP | Declare `tenancy`: `"global"` for shared reference data, `{ via }` to the owning company, `"self"` for the company, `"internal"` to keep it out of the assistant |
 
 ### Backend Examples

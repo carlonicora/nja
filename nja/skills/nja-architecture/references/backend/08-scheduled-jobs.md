@@ -13,7 +13,7 @@ related_docs:
   - backend-04-services
   - backend-07-queue-workers
 enforcement: critical
-last_updated: "2026-11-22"
+last_updated: "2026-12-14"
 ---
 
 # Backend: Scheduled Jobs
@@ -75,7 +75,7 @@ Read this file when:
 | Work outside `cls.run()`, or no `isAutomatedJob` | `userHasAccess()` crashes | Set it inside `cls.run()` before the first call |
 | `try/catch` around the loop instead of inside it | One company's error skips every company after it | One `try/catch` per company |
 | One `cls.run()` for the tick when each item sets `userId` or other per-item context | One item's context reaches the next | One `cls.run()` per company, or per item |
-| Selecting records by time only, with no marker of the work done | A failed or repeated run redoes the work | Write a marker (`scanDeletedAt`) and exclude marked records |
+| Selecting records by time only, with no marker of the work done | A failed or repeated run redoes the work | Write a marker (`filesDeletedAt`) and exclude marked records |
 | Business logic in the cron | The rule is untestable without the timer and unusable elsewhere | Put it in a service method the cron calls once per company |
 | A cron error that escapes `run()` | An unhandled rejection in the scheduler | Catch in `run()`, log, release the guard |
 
@@ -92,7 +92,7 @@ Read this file when:
 
 ## Canonical example
 
-The reference is the identity-document retention job of the a360ai app: `apps/api/src/features/proceedings/id-document/services/id-document.scan-retention.cron.service.ts`, registered in `id-document.module.ts`, with its spec beside it. `apps/api/src/features/legalresearches/legalresearchmessage/crons/legalresearch.run.sweep.cron.service.ts` mirrors it with one `cls.run()` per company and per record.
+The reference pattern is a retention job that deletes expired documents per company: a `<feature>.retention.cron.service.ts` in the feature's `services/` folder, registered in the feature module with `createWorkerProvider()`, with its spec beside it. The code below is that job. A run sweep that closes dead runs (a `<feature>.run.sweep.cron.service.ts` under `crons/`) follows the same shape with one `cls.run()` per company and per record.
 
 No library cron iterates companies with an overlap guard. In the library, `foundations/account-deletion/cron/account-deletion.cron.ts` shows a cron that only enqueues jobs.
 
@@ -102,20 +102,20 @@ No library cron iterates companies with an overlap guard. In the library, `found
 
 ```typescript
 @Injectable()
-export class IdDocumentScanRetentionCronService {
+export class DocumentRetentionCronService {
   private isRunning = false;
 
   constructor(
-    private readonly idDocumentService: IdDocumentService,
+    private readonly documentService: DocumentService,
     private readonly companyRepository: ExtendedCompanyRepository,
     private readonly cls: ClsService,
     private readonly logger: AppLoggingService,
   ) {}
 
-  @Cron(CronExpression.EVERY_DAY_AT_3AM, { name: "id-document-scan-retention", timeZone: "Europe/Rome" })
+  @Cron(CronExpression.EVERY_DAY_AT_3AM, { name: "document-retention", timeZone: "Europe/Rome" })
   async run(): Promise<void> {
     if (this.isRunning) {
-      this.logger.warn("[id-document-scan-retention] previous run still active, skipping");
+      this.logger.warn("[document-retention] previous run still active, skipping");
       return;
     }
     this.isRunning = true;
@@ -126,7 +126,7 @@ export class IdDocumentScanRetentionCronService {
         await this._tick();
       });
     } catch (err) {
-      this.logger.error(`[id-document-scan-retention] cron failed: ${err instanceof Error ? err.message : String(err)}`);
+      this.logger.error(`[document-retention] cron failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       this.isRunning = false;
     }
@@ -138,13 +138,13 @@ export class IdDocumentScanRetentionCronService {
     for (const company of companies) {
       try {
         this.cls.set("companyId", company.id);
-        const { wiped } = await this.idDocumentService.wipeExpiredScans();
+        const { wiped } = await this.documentService.wipeExpiredFiles();
         totalWiped += wiped;
       } catch (err) {
-        this.logger.error(`[id-document-scan-retention] failed for company=${company.id}: ...`);
+        this.logger.error(`[document-retention] failed for company=${company.id}: ...`);
       }
     }
-    this.logger.log(`[id-document-scan-retention] complete. ${totalWiped} id-document scans wiped`);
+    this.logger.log(`[document-retention] complete. ${totalWiped} document files wiped`);
   }
 }
 ```
@@ -161,8 +161,8 @@ export class IdDocumentScanRetentionCronService {
 
 ```typescript
 providers: [
-  IdDocumentService,
-  createWorkerProvider(IdDocumentScanRetentionCronService),
+  DocumentService,
+  createWorkerProvider(DocumentRetentionCronService),
 ],
 ```
 
@@ -173,6 +173,7 @@ providers: [
 ## CLS setup
 
 - `isAutomatedJob: true` is set inside `cls.run()` before the first call, including the company listing.
+- A job that sets a `userId` keeps `isAutomatedJob` set, which also skips the scoped RBAC path rule, or runs its work in `securityService.runAsSystem()`. It never acts as the user editing a record (see [03-repositories.md](03-repositories.md) § "Scoped RBAC paths").
 - Each company's `companyId` is set in CLS before its work, so the service's `buildDefaultMatch()` scopes to that company.
 - One `cls.run()` may span the tick when the per-company work sets only `companyId` (the retention job). When the work also sets per-item context such as `userId`, each company, and each item, gets its own `cls.run()` (the run sweep), so nothing of one reaches the next.
 
@@ -194,7 +195,7 @@ List the companies with the company repository's `fetchAll()` (`CompanyRepositor
 
 ## Idempotence
 
-The service selects only the records that are due, and the work writes a marker that removes a record from the next selection. In the reference, a document whose scans were wiped carries a `scanDeletedAt` and is excluded from the next run. A run that stopped halfway is finished by the next one; a run that repeats changes nothing.
+The service selects only the records that are due, and the work writes a marker that removes a record from the next selection. In the retention job, a document whose files were wiped carries a `filesDeletedAt` and is excluded from the next run. A run that stopped halfway is finished by the next one; a run that repeats changes nothing.
 
 A cron that only enqueues jobs makes the enqueue idempotent instead: the library's `account-deletion.cron.ts` gives each job a fixed `jobId` per record, so a record is never queued twice.
 

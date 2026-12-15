@@ -78,12 +78,12 @@ the list and let the user cut it — but propose the risky ones, not the easy on
 ## 3. Writing a Given/When/Then that survives review
 
 ```md
-#### PRC-11 · walks the happy status path with badge and DB assertions per transition — ❌
-- **Given** a seeded proceeding in `draft` owned by the logged-in user
+#### ORD-11 · walks the happy status path with badge and DB assertions per transition — ❌
+- **Given** a seeded order in `draft` owned by the logged-in user
 - **When** they advance it through each status via the detail-page action menu
 - **Then** the badge reflects each new status, and the persisted `status`
   matches after every transition
-- _Seed:_ `proceedings.seed.ts` (fixed id `PROCEEDING_1`)
+- _Seed:_ `orders.seed.ts` (fixed id `ORDER_1`)
 ```
 
 - **Given** is state, not navigation. "on the page" is fine; "a seeded X in
@@ -119,7 +119,7 @@ And simply do not propose:
 
 ## 5. Dynamic routes and fixtures
 
-A page like `/proceedings/[id]` needs a concrete instance, and it must be a
+A page like `/orders/[id]` needs a concrete instance, and it must be a
 **fixed seeded id**, never "whatever the list returns first". The suite keeps
 fixed ids in `tests/support/ids.ts` precisely so assertions can name them.
 
@@ -141,13 +141,13 @@ fixture-building task nobody scoped.
 /route — Page name
 
 Proposed (N):
-  PRC-12  advances a draft proceeding through the happy status path
-  PRC-13  rejects an advance when the user lacks the role
+  ORD-12  advances a draft order through the happy status path
+  ORD-13  rejects an advance when the user lacks the role
   …
 Out of scope (M):
-  PRC-14  ⛔ SPID login — external IdP, cannot complete in-suite
+  ORD-14  ⛔ external identity-provider login, cannot complete in-suite
 Prerequisites:
-  seed: no fixture for an archived proceeding — needs a new seed module
+  seed: no fixture for an archived order — needs a new seed module
   testids: 3 elements have none (listed in pass 2)
 
 Nothing written to specs yet. Say which to keep.

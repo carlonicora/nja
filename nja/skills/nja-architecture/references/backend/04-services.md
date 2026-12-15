@@ -12,7 +12,7 @@ related_docs:
   - backend-05-controllers
   - backend-template
 enforcement: critical
-last_updated: "2026-10-18"
+last_updated: "2026-12-15"
 ---
 
 # Backend: Services
@@ -207,6 +207,25 @@ async archiveGalleryWithPhotos(params: { id: string }): Promise<void> {
   await this.galleryRepository.archive({ id: params.id });
 }
 ```
+
+### Check access before a side effect
+
+On a label with a scoped RBAC path, a method that adds a queue job, sends a message or calls an outside service before its write checks the record first. `assertRecordAccess` answers 403 for a record outside the caller's path and 404 for one that does not exist. It returns at once when no path applies to the caller. The write that follows still goes through `withRecordAccess` in the repository (see [03-repositories.md](03-repositories.md) § "Scoped RBAC paths").
+
+```typescript
+async requestExport(params: { id: string }): Promise<void> {
+  // 1. Refuse before the job is queued
+  await this.galleryRepository.assertRecordAccess({ ids: [params.id], action: "update" });
+
+  // 2. The side effect
+  await this.exportQueue.add("export", { galleryId: params.id });
+
+  // 3. The write, through withRecordAccess in the repository
+  await this.galleryRepository.markExportRequested({ id: params.id });
+}
+```
+
+`assertRecordAccess` at entry is also the whole check in two named cases: a write made by another label's repository, and a system side effect of an action already checked. Both are in [03-repositories.md](03-repositories.md) § "Access checked before another repository's write". A service that runs a write in `securityService.runAsSystem()` because of an `@Roles` gate follows [03-repositories.md](03-repositories.md) § "System work", which says when it is allowed.
 
 ---
 
