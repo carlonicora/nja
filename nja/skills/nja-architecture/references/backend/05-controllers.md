@@ -136,6 +136,7 @@ private readonly relationships = createRelationshipHandlers(() => this.exampleSe
 import {
   Audit,
   AuditService,
+  type AuthenticatedRequest,
   CacheInvalidate,
   CacheService,
   createCrudHandlers,
@@ -146,7 +147,7 @@ import {
 } from "@carlonicora/nestjs-neo4jsonapi";
 import {
   Body, Controller, Delete, Get, HttpCode, HttpStatus,
-  Param, Post, Put, Query, Res, UseGuards,
+  Param, Post, Put, Query, Req, Res, UseGuards,
 } from "@nestjs/common";
 import { FastifyReply } from "fastify";
 import { GalleryDescriptor } from "../entities/gallery";
@@ -186,6 +187,8 @@ export class GalleryController {
   @Get(`${galleryMeta.endpoint}/:galleryId`)
   @Audit(galleryMeta, "galleryId")
   async findById(
+    // @Audit reads the id from the request and throws at startup when the handler has no @Req().
+    @Req() _req: AuthenticatedRequest,
     @Res() reply: FastifyReply,
     @Param("galleryId") galleryId: string,
   ) {
@@ -196,6 +199,8 @@ export class GalleryController {
   @Post(galleryMeta.endpoint)
   @CacheInvalidate(galleryMeta)
   async create(
+    // @CacheInvalidate reads the request and throws at startup when the handler has no @Req().
+    @Req() _req: AuthenticatedRequest,
     @Res() reply: FastifyReply,
     @Body() body: GalleryPostDTO,
   ) {
@@ -207,6 +212,8 @@ export class GalleryController {
   @ValidateId("galleryId")
   @CacheInvalidate(galleryMeta, "galleryId")
   async update(
+    // @ValidateId and @CacheInvalidate read the request and throw at startup when the handler has no @Req().
+    @Req() _req: AuthenticatedRequest,
     @Res() reply: FastifyReply,
     @Body() body: GalleryPutDTO,
   ) {
@@ -218,6 +225,8 @@ export class GalleryController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @CacheInvalidate(galleryMeta, "galleryId")
   async delete(
+    // @CacheInvalidate reads the request and throws at startup when the handler has no @Req().
+    @Req() _req: AuthenticatedRequest,
     @Res() reply: FastifyReply,
     @Param("galleryId") galleryId: string,
   ) {
@@ -294,6 +303,8 @@ async addPhotograph(
 @HttpCode(HttpStatus.NO_CONTENT)
 @CacheInvalidate(galleryMeta, "galleryId")
 async archive(
+  // @CacheInvalidate reads the request and throws at startup when the handler has no @Req().
+  @Req() _req: AuthenticatedRequest,
   @Res() reply: FastifyReply,
   @Param("galleryId") galleryId: string,
 ) {
