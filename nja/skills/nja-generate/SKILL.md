@@ -63,9 +63,9 @@ Run from the monorepo root. **REQUIRED REFERENCE:** read `references/schema-refe
    pnpm generate-web-module structure/<module-kebab>.json
    ```
 
-9. **Complete the manual steps** in `references/post-generation.md` — most importantly add `<Module>: "<same-uuid>"` to `packages/shared/src/const/module.id.ts` (**the build fails without it**), then the Neo4j module-node seed, RBAC paths, and `it.json` i18n.
+9. **Complete the manual steps** in `references/post-generation.md` — most importantly add `<Module>: "<same-uuid>"` to `packages/shared/src/const/module.id.ts` (**the build fails without it**), then the Neo4j module-node seed and the `permissions.ts` entry (**the app does not start, or refuses every request, without them**), RBAC paths, and `it.json` i18n.
 
-10. **Verify.** Run `pnpm lint` and `pnpm build` (full monorepo). Then invoke the `nja-architecture` skill to audit the generated code, and flag the bespoke parts the generator only scaffolds (custom business logic, custom editor pickers).
+10. **Verify.** Run `pnpm lint` and `pnpm build` (full monorepo), and start the worker and the API once (the permission check runs only at startup). Then invoke the `nja-architecture` skill to audit the generated code, and flag the bespoke parts the generator only scaffolds (custom business logic, custom editor pickers).
 
 ## Quick reference
 
@@ -75,12 +75,15 @@ Run from the monorepo root. **REQUIRED REFERENCE:** read `references/schema-refe
 | Frontend generator | `pnpm generate-web-module structure/<module-kebab>.json [--dry-run] [--force] [--no-register]` |
 | Input JSON | `structure/<module-kebab>.json` — single-module array, lives in `structure/` |
 | ModuleId enum (manual) | `packages/shared/src/const/module.id.ts` — `moduleId` UUID must match |
-| Module-node seed (manual) | `apps/api/src/neo4j.migrations/20250901_005.ts` |
+| Module-node seed (manual) | a new file in `apps/api/src/neo4j.migrations/`, using `moduleQuery` |
+| Permissions (manual) | `apps/api/src/rbac/permissions.ts` |
 | RBAC paths | `pnpm --filter <api-app> generate:rbac-paths` |
 
 ## Common mistakes
 
 - **Skipping the `ModuleId` entry** → `ModuleId.<Module>` is undefined → backend build fails. Always do step 9 first.
+- **Skipping the module-node seed** → the API and the worker stop at startup with "Permission audit failed".
+- **Skipping the `permissions.ts` entry** → every route of the module answers 403.
 - **Generating from the shared `structure/<domain>.json`** → backend errors `Files already exist` on existing siblings. Use a single-module `structure/<module-kebab>.json`.
 - **Putting the JSON outside `structure/`** → frontend relationship selectors resolve wrong (the generator can't see sibling modules).
 - **Edge fields with `required: true`** → the key is ignored; use `nullable: false`/`true` instead.

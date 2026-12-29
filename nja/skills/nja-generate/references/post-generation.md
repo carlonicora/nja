@@ -15,23 +15,43 @@ If `ModuleId.<Module>` is missing, the backend (and the shared package) **fail t
 - Place it under the matching domain comment block.
 - The frontend `Modules.<Module>` registry resolves from this same map, so this also unblocks the frontend.
 
-## 2. Seed the Neo4j `(Module)` node (REQUIRED for graph/chatbot/RBAC integration)
+## 2. Seed the Neo4j `(Module)` node (REQUIRED: the app does not start without it)
 
-`module.id.ts`'s header states these IDs are "seeded in `apps/api/src/neo4j.migrations/20250901_002.ts`
-and `20250901_005.ts`" and are the authoritative identity for the `(Module)` nodes. Feature modules
-register their entity descriptors with the chatbot's `GraphDescriptorRegistry` by these IDs.
+The generated controller carries `@ModuleACL({ module: ModuleId.<Module> })`. With permission enforcement
+on, the API and the worker check every section at startup and stop when one has no `(:Module)` node.
 
-- Add a seed entry for the new module's UUID following the pattern in `20250901_005.ts` (feature modules).
-- Without it, the chatbot catalog / graph features desync, even though plain CRUD may work.
+- Add a **new** migration file in `apps/api/src/neo4j.migrations/`, named so it sorts after every existing one.
+  Do not extend an old file: a database that has already run it, or a later one, skips it.
+- Use `moduleQuery` from `src/neo4j.migrations/queries/migration.queries`, with the same UUID:
 
-## 3. Regenerate RBAC paths (REQUIRED for the endpoints to be permission-reachable)
+```ts
+export const migration: MigrationInterface[] = [
+  {
+    query: moduleQuery,
+    queryParams: {
+      moduleName: "<Module>",
+      moduleId: ModuleId.<Module>,
+      featureId: "<the feature the module belongs to, as in the existing seeds>",
+      permissions: "[]",
+    },
+  },
+];
+```
 
-New controller routes need RBAC entries.
+`permissions: "[]"` is a starting value: the worker applies `permissions.ts` (step 3) after the migrations.
 
-- Run: `pnpm --filter <api-app> generate:rbac-paths`
-- This rebuilds the module-id map and `src/features/rbac/module-relationships.map.ts`.
-- The declarative permission matrix lives at `apps/api/src/rbac/permissions.ts` (see `apps/api/CLAUDE.md` "RBAC"). New modules typically need permission entries before their routes are usable.
-- A path in `permissions.ts` is enforced by the API as soon as it is there: reads are filtered and writes outside it are refused.
+## 3. Grant the permissions, then regenerate RBAC paths (REQUIRED: every route is refused without a grant)
+
+- Add a `[ModuleId.<Module>]` entry to `apps/api/src/rbac/permissions.ts`. Agree with the user who may read
+  and write. No role bypasses the table: give the Administrator role its own line if it needs access.
+- Build the shared package and the API, then run `pnpm --filter <api-app> generate:rbac-paths`. It rebuilds
+  the module-id map and `src/features/rbac/module-relationships.map.ts`, which also types `permissions.ts`.
+  The first API build therefore reports that `[ModuleId.<Module>]` "does not exist in type". It still writes
+  its output, so run this command next and build again.
+- A path in `permissions.ts` is enforced as soon as it is there: reads are filtered and writes outside it
+  are refused.
+- Keep `@ModuleACL` on any controller you add by hand. A session-guarded write route without it also stops
+  the app at startup.
 
 ## 4. Complete i18n (if `languages` did not include `"it"`)
 
@@ -60,7 +80,9 @@ The output is a working CRUD scaffold. Anything beyond standard CRUD is hand-add
 3. Invoke the **`nja-architecture`** skill and audit the generated files against the layer rules
    (entity descriptor, DTOs, repository company-scoping, model `rehydrate`/`createJsonApi`,
    `formatLocalDate` on dates, `dtoKey` parity backend↔frontend).
-4. Run the relevant tests if the change is substantial (`pnpm --filter <api-app> test` / `<web-app> test`).
+4. Start the worker and the API once. The permission check runs only at startup, so lint, build and tests
+   can all pass on an app that does not start.
+5. Run the relevant tests if the change is substantial (`pnpm --filter <api-app> test` / `<web-app> test`).
 
 ## Gotchas checklist
 
