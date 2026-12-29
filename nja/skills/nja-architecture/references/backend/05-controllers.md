@@ -45,7 +45,7 @@ Read this file when:
 1. **Use handler factories for standard CRUD** - `createCrudHandlers()` and `createRelationshipHandlers()`.
 2. **Use meta constants for endpoint paths** - Never hardcode endpoint strings.
 3. **Use DTOs for request validation** - `@Body() body: EntityPostDTO`.
-4. **Use `@ValidateId` on PUT** - Instead of manual ID validation.
+4. **Use `@ValidateId` on PUT and PATCH** - Instead of manual ID validation.
 5. **Use `@CacheInvalidate` on mutations** - Instead of manual cache invalidation.
 6. **Use `@Audit` on GET by ID** - Instead of manual audit logging.
 7. **Call service methods, not repository** - Controllers never access repository directly.
@@ -77,8 +77,8 @@ private readonly relationships = createRelationshipHandlers(() => this.exampleSe
 |-----------|-------|---------|
 | `@Audit(meta, "paramId")` | GET by ID | Logs audit entry after response |
 | `@CacheInvalidate(meta)` | POST | Invalidates all cache entries for type |
-| `@CacheInvalidate(meta, "paramId")` | PUT, DELETE | Invalidates specific cache entry |
-| `@ValidateId("paramId")` | PUT | Validates URL param matches body.data.id |
+| `@CacheInvalidate(meta, "paramId")` | PUT, PATCH, DELETE | Invalidates specific cache entry |
+| `@ValidateId("paramId")` | PUT, PATCH | Validates URL param matches body.data.id |
 
 ---
 

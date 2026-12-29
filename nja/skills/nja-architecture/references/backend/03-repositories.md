@@ -63,6 +63,7 @@ Read this file when:
 6. **NEVER put request text in an `ORDER BY`** — a list's order comes from `buildListOrderByClause()` (see "List Order" below). Interpolating `params.orderBy` / `?sort=` into Cypher is an injection.
 7. **Custom Cypher writes to a `"date"` / `"datetime"` field MUST cast the value** — `date(left($v, 10))` or `datetime($v)`. The framework only auto-casts the standard `create`/`put`/`patch` path; ad-hoc `executeInTransaction` blocks bypass it. See [../date-handling.md](../date-handling.md).
 8. **A path label keeps its path rule in every custom query.** When the app's `permissions.ts` gives a label a path for read, update or delete (`read("owner")`, `update("id")`), the API enforces it in the repository. Custom reads start from `buildDefaultMatch({ action })`, custom writes go through `withRecordAccess`, and system work runs in `securityService.runAsSystem()`. See "Scoped RBAC paths" below.
+9. **A value in a return statement is a parameter, never a literal.** A `buildReturnStatement()` override that needs a value (a status list, a threshold) references `$name` and supplies it from `protected returnStatementParams(): Record<string, unknown>`. Every generic read binds those parameters. A custom read ends with `this.appendReturnStatement(query, tail?)` (`tail`: an `ORDER BY` / `LIMIT` that must follow the RETURN) instead of interpolating `${this.buildReturnStatement()}`, so the statement and its parameters always travel together. A parameter name that collides with one the query already binds, or one the framework reserves, throws when the query is built: rename it.
 
 ---
 
@@ -74,6 +75,7 @@ Read this file when:
 > 3. Do paginated queries have `{CURSOR}` placeholder? If using manual SKIP/LIMIT, **STOP**. Except the ordered-key page of "Exception: catalogue-driven multi-entity read repository" below, which uses `LIMIT` and never `SKIP`.
 > 4. Did you pass `serialiser` to `initQuery()`? If no, **STOP** — type mapping will fail.
 > 5. Does every custom write to a date/datetime property cast with `date(left($v, 10))` or `datetime($v)`? If you wrote `SET n.foo = $foo` for a temporal field, **STOP**.
+> 6. Does a return statement hold a literal value (a quoted status, a number to compare against)? Or does a custom read interpolate `${this.buildReturnStatement()}`? If yes, **STOP** — move the value to `returnStatementParams()` and finish the read with `appendReturnStatement()` (CRITICAL RULE 9).
 
 ---
 
@@ -191,8 +193,8 @@ export class GalleryRepository extends AbstractRepository<Gallery, typeof Galler
       WHERE access.completed = false
       ORDER BY ${galleryMeta.nodeName}.createdAt DESC
       {CURSOR}
-      ${this.buildReturnStatement()}
     `;
+    this.appendReturnStatement(query);
 
     return this.neo4j.readMany(query);  // Returns Gallery[], not Neo4j records!
   }
@@ -221,8 +223,8 @@ async findById(params: { id: string }): Promise<Gallery> {
   query.queryParams = { ...query.queryParams, searchValue: params.id };
   query.query = `
     ${this.buildDefaultMatch({ searchField: "id" })}
-    ${this.buildReturnStatement()}
   `;
+  this.appendReturnStatement(query);
   return this.neo4j.readOne(query);  // Returns typed Gallery object
 }
 ```
@@ -249,8 +251,8 @@ async find(params: { cursor: JsonApiCursorInterface }): Promise<Gallery[]> {
     ${this.buildDefaultMatch()}
     ORDER BY ${galleryMeta.nodeName}.name ASC
     {CURSOR}
-    ${this.buildReturnStatement()}
   `;
+  this.appendReturnStatement(query);
   return this.neo4j.readMany(query);  // Auto-filtered by company!
 }
 ```
@@ -291,8 +293,8 @@ query.query += `
     scoreVariable: params.term ? "score" : undefined,
   })}
   {CURSOR}
-  ${this.buildReturnStatement()}
 `;
+this.appendReturnStatement(query);
 ```
 
 `buildUserHasAccess()` narrows the list on top of the path rule that `buildDefaultMatch()` adds; it never replaces it (see "Scoped RBAC paths" below).
@@ -347,8 +349,8 @@ query.query += `
   WHERE ${this.securityService.recordAccess({ label: photographMeta.labelName, alias: "photo", action: "read" })}
   ORDER BY ${galleryMeta.nodeName}.name ASC
   {CURSOR}
-  ${this.buildReturnStatement()}
 `;
+this.appendReturnStatement(query);
 ```
 
 ### Custom writes

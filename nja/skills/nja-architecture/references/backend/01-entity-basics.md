@@ -57,7 +57,7 @@ Read this file when:
 
 > **STOP — Before committing entity code, verify:**
 > 1. Is the Descriptor exported alongside the type? If no, **STOP**.
-> 2. Are computed values in `computed`, not `fields`? If a derived value is in `fields`, **STOP**.
+> 2. On a stored entity, are computed values in `computed`, not `fields`? If a derived value is in `fields`, **STOP**. On an `isProjection: true` descriptor whose rows a custom query builds, is every figure the query returns a `fields` entry (the only place `restrictedTo` and `kind` apply), and is `computed` used only for a value derived in code from the record? If a returned figure sits in `computed`, **STOP**.
 > 3. Are relationship directions correct from THIS entity's perspective? If unsure, **STOP** and check the Decision Matrix below.
 > 4. Is the model registered in the module's `onModuleInit()`? If no, **STOP**.
 > 5. Is the entity `isCompanyScoped: false` AND does it carry a `description`? Then is `tenancy` declared, and does a `via` key point at a company-scoped entity or at the company itself? If no, **STOP** — the app will not boot.
@@ -74,6 +74,15 @@ Read this file when:
 | Is it derived from query results (count, sum, aggregation)? | **Computed** |
 | Does it come from related nodes collected in query? | **Computed** |
 | Is it a simple atomic value (string, number, boolean)? | **Field** |
+
+The table above is for a stored entity. On an `isProjection: true` descriptor whose rows are built
+by a custom query (report rows, per-request figures), the query's columns ARE the row:
+
+| Question (projection rows) | Answer |
+|----------|--------|
+| Is it a column the custom query returns (a total, a count, a margin, a name)? | **Field** — the only place `restrictedTo` and `kind` (e.g. money) apply |
+| Is it derived in code from the record after the query (a label from two columns, a flag)? | **Computed** |
+| Is it read from the owner label's stored properties? | It is still a column of the query: **Field** |
 
 ### Relationship Direction
 
@@ -358,6 +367,17 @@ tenancy: "internal",
 // Another view of the label: the Order descriptor sets what a relationship write to it is checked against.
 isProjection: true,
 ```
+
+**A projection is read-only and derives no schema (library behaviour).** Its `fields` are columns its query
+returns, not stored properties of the label, so the owner descriptor alone defines the label:
+- `defineEntity` derives no constraint and no FULLTEXT index for it (`indexes` empty, `fulltextIndexName`
+  `""`); its repository creates nothing at boot, and a search term never runs a fulltext query on it;
+- every generic write of its repository (`create`, `put`, `patch`, `delete`, `addToRelationship`,
+  `removeFromRelationship`, `withRecordAccess`) throws, naming the projection, its label and the owner.
+  Write the label through the owner's repository. Reads (`readOne` / `readMany`, generic reads, custom
+  Cypher) work as on any descriptor;
+- it is left out of the assistant's graph catalog, and its model never answers a label lookup;
+- `restrictedTo` and `kind` on its fields work as on any descriptor.
 
 Registering a label again with IDENTICAL tenancy is allowed. Registering it with a different
 `isCompanyScoped` / `tenancy` / `linkScope` / `via` throws at import time, i.e. at boot and when a spec
