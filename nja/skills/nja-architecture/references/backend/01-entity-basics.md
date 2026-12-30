@@ -414,9 +414,22 @@ tenancy calls `entityTenancyRegistry.unregister(label)` between definitions (in 
 
 `sortable: true` on a field lets a list request sort by it (`?sort=name`, `?sort=-name`). Only
 own stored fields qualify: never a computed value, a linked node's field or AI text. `createdAt`
-and `updatedAt` are always sortable without the flag. A request naming any other field gets a
-400 from `parseJsonApiSort`. Mark a field sortable only when its list column has a header users
-will click, and make sure the label has an index if the list is large.
+and `updatedAt` are always sortable without the flag. A list sorts by a linked node's field only
+when its service declares the sort name in `listSorts`:
+
+```typescript
+protected override readonly listSorts: ListSortRules = {
+  owner: {
+    kind: "related",
+    path: [{ relationship: "CREATED", direction: "in", label: ownerMeta.labelName }],
+    property: "name",
+  },
+};
+```
+
+A request naming any other field gets a 400 from `parseJsonApiSort`. Mark a field sortable only
+when its list column has a header users will click, and make sure the label has an index if the
+list is large.
 
 ### Dates and DateTimes — non-negotiable
 

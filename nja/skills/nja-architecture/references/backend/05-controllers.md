@@ -180,8 +180,9 @@ export class GalleryController {
     return this.crud.findAll(reply, { query, search, fetchAll, sort });
   }
   // `sort` is the JSON:API sort (`?sort=-createdAt,name`). The service validates it against the
-  // descriptor's `sortable: true` fields (plus createdAt / updatedAt) and answers 400 for anything
-  // else. Never read `?orderBy=`: it is the legacy single-field form, kept only for old callers.
+  // descriptor's `sortable: true` fields (plus createdAt / updatedAt) and its own `listSorts`, and
+  // answers 400 for anything else. Never read `?orderBy=`: it is the legacy single-field form, kept
+  // only for old callers.
 
   // GET /galleries/:id
   @Get(`${galleryMeta.endpoint}/:galleryId`)

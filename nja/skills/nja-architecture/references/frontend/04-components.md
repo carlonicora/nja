@@ -286,7 +286,10 @@ Rules:
   `header: () => <span className="sr-only">{t("...")}</span>`.
 - A list whose rows are all loaded at once (no pagination) sorts in the browser:
   `<ContentListTable sortMode="client" sortKey="..." />`, optionally with `clientSort(rows, sort)`.
-- Never mark sortable a computed value, a linked entity's field or AI text: the API answers 400.
+- A linked entity's column is sortable only when the entity's API service declares that sort name in
+  `listSorts` (see [../backend/01-entity-basics.md](../backend/01-entity-basics.md) § "Sortable
+  fields"). Without the declaration the API answers 400.
+- Never mark sortable a computed value or AI text: the API answers 400.
 
 ---
 
