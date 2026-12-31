@@ -23,6 +23,12 @@ Audit ONLY these files. Anything outside this list is pre-existing — flag it s
 
 If the caller hands you a list of files that were already dirty before the work started, exclude them from the scope too.
 
+**Focus `files: <list>`.** The caller split a large change between several auditors. Audit only the files in your list, and read each one in full.
+
+**This is the only audit this change gets.** No later round re-reads your files, so report every violation you see, of every class, with no ranking that drops the tail. End with a coverage table, one row per file in your scope: `read` or `not read`. Never leave a file out of the table; the caller sends a `not read` file to another auditor.
+
+**Old faults.** A violation in a file outside the scope goes in one separate list, one line each with `file:line`. Do not go looking for them. The caller turns them into Linear issues and does not fix them.
+
 ## Plan mode
 
 Use plan mode when the caller hands you a plan file (and its spec) instead of asking about the working tree. The scope is the plan file, not `git status`. The hands-off rule is the same; locations are plan-file line numbers (`plan.md:123`).
@@ -103,7 +109,7 @@ Then:
 - **The tasks connect.** A task you cannot paraphrase, a contract one task produces and no task consumes, or a step that relies on something no task creates, is a finding.
 - **The execution contract, where it needs judgment:**
   - a spec that changes a page, route or rendered component, in a repo with an e2e suite (`scripts/e2e.sh` and `apps/web/tests/README.md` exist under the repo root the caller passes), with no e2e task. The plan may instead state that the repo has no e2e suite. With no repo root passed, report this as not verifiable;
-  - a final verification task with no spec-review step (a fresh sub-agent checking the code against the spec), or one where the nja-verify audit and the spec review loop separately instead of running together each round.
+  - a final verification task with no spec-review step (a fresh sub-agent checking the code against the spec), with no look at the running app, with more than one review of the whole change (review rounds), or with the e2e run placed before the review and its fixes (`nja-writing-plan` step 7).
 
 Coverage table: one row per spec requirement, `spec.md:<line> requirement | task(s) | result`.
 
@@ -151,6 +157,9 @@ End with a summary table:
 | DEFENCE-IN-DEPTH violations | … |
 | COSMETIC violations | … |
 | Pre-existing violations noted (not blocking) | … |
+| Scope files not read | … |
+
+In a diff audit the class orders the caller's work; it does not decide what gets fixed. The implementing session fixes every class inside the change.
 
 ## Hands-off
 

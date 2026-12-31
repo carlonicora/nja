@@ -17,7 +17,7 @@ run simultaneously on this machine.
 ## Workflow
 
 ```
-preflight → lint → build → test → (loop until green) → e2e → report
+preflight → lint → build → test (re-run only what failed) → e2e → report
 ```
 
 ### 1. preflight
@@ -48,16 +48,23 @@ pnpm test        # turbo run test --concurrency=1
 error in a spec fails lint, not test. Fix it in the spec. `as any` and
 `@ts-ignore` are not fixes.
 
-**Every re-run of the tests is `turbo run test --force --concurrency=1`.**
-Without `--force`, turbo replays the cached result of an unchanged package and
+**A re-run is the spec file that failed, through vitest.** Through turbo it
+needs `turbo run test --force --concurrency=1 --filter=<package>`: without
+`--force`, turbo replays the cached result of an unchanged package and
 the "re-run" proves nothing. The suites shuffle files and the tests inside
 them, and vitest prints the seed at the top of each run. Write the seed down
 for every run you report.
 
-On a failure: diagnose it, fix it, then **restart from `pnpm lint`** — not from
-the gate that failed. A fix for a type error routinely trips lint, and a fix for
-a test routinely trips the build. Only a clean run of all three *in one pass*
-counts as green.
+On a failure: diagnose it, fix it, then **re-run only what failed**: that
+package's lint or build, or that spec file with `npx vitest run <file>`. If the
+fix changed other files, add `npx vitest related --run <changed files>`. Then
+continue with the next gate. Never restart from `pnpm lint`, and never run the
+three gates a second time. Green means every gate passed once and every failure
+was re-run and passed.
+
+**One at a time.** Never run two gates, two suites or a suite and e2e side by
+side: the user is working on the same machine. The full check runs only when
+the user asked for it, which invoking this skill is.
 
 **Attempt cap: 3 per distinct failure signature.** On the 4th attempt, or the
 moment the same signature reappears *after* you thought you fixed it, stop and
@@ -174,14 +181,15 @@ error count you are about to act on.
 | Thought | Reality |
 |---|---|
 | "Same fix again, it'll work this time." | It won't. That is the attempt cap firing. Report. |
-| "Lint passed earlier, I'll skip it after this fix." | A fix routinely breaks an earlier gate. Restart from lint. |
+| "Lint passed earlier, I'll skip it after this fix." | Lint the package you fixed, not the whole repo. Never restart the gates. |
 | "`pnpm test:e2e` exists, so I'll run that." | In most of these repos it passes without running anything. Detect `scripts/e2e.sh`. |
 | "e2e has been booting for four minutes, it's stuck." | That is its normal boot. Let it finish. |
 | "I'll just make the e2e assertion match what the app does." | You are erasing the bug the test found. Propose, don't fix. |
 | "It passed alone, so it's a flake." | It is a leak or an order dependency. Check the isolation rule, re-run with the same seed, fix the cause. |
-| "I'll re-run `pnpm test` to confirm." | Turbo replays the cache. `turbo run test --force --concurrency=1`, and record the seed. |
+| "I'll re-run `pnpm test` to confirm." | Don't. Re-run the spec file that failed with `npx vitest run <file>`, and record the seed. |
 | "The dev server is up, so e2e must wait." | The runner builds into `dist-e2e` and uses its own ports. Only `pnpm build` clobbers the dev stack. |
 | "The dev server is in the way, I'll kill it." | Stop and ask. It may be the user's, mid-task. |
+| "Everything is green, I'll list the bug I found further down." | A known bug means NOT DONE, and that is the report's first line. See `nja-architecture`, `references/discipline.md` §1. |
 | "I fixed everything; I'll commit so it's tidy." | This skill never commits. The user does. |
 
 ## Hands-off

@@ -39,6 +39,27 @@ After completing any task, ask: how do I prove this actually works?
 
 **Do not say "done" on the strength of a gate.** If the only evidence is that lint, build and test passed, say exactly that and say what remains unverified.
 
+**Never say "done" while something does not work.** If, at the end of your tests, you know of any bug, failing check or behaviour that does not work, in what the work built or changed, the work is NOT done, and you may not tell the user it is.
+
+- The report's first line is `NOT DONE`, followed by what does not work, before anything else.
+- "Done", "complete", "finished", "all tasks landed" and "everything passes" do not appear as the verdict, not even with the bugs listed underneath. Green gates do not outweigh a known bug.
+- Fix what is inside the change before reporting, small findings included. The only things that may stay open are decisions that belong to the user.
+- An old fault in a file the work did not change is not fixed inside the work and does not change the verdict. It becomes a Linear issue with the steps to reproduce (`nja-linear-capture`), or a list in the report when the repo has no Linear. An old fault in a file the work did change is fixed.
+- The same holds for a Linear comment, a hand-off document and any other record of the work.
+
+### Check what you changed, not everything
+
+A full check (repo-wide lint, build and test, the whole e2e suite, a comparison with another app) takes the user's machine and their time. It runs **once, and only when the user asks for it** or invokes `nja-pre-release`. A plan, a review round or a fix is not that request.
+
+- **After a change or a fix, run the affected tests only.** In each changed package: `npx vitest related --run <changed files>`, and that package's own `lint`. When a page changed and the repo has an e2e suite, add the e2e spec files that visit it. A changed shared package is rebuilt before anything that reads its `dist`.
+- **A fix does not reset the check.** Re-run what failed and what the fix touched. Never start again from the beginning.
+- **One suite at a time.** Never run two test suites, or a suite beside a build or an e2e run, whether in one command, in the background or in sub-agents that run together. An implementer's own spec files are not a suite.
+- **Never raise the worker limit.** Each `vitest.config.ts` sets `maxWorkers: 3`. In a repo that does not set it, pass `--maxWorkers=3`.
+- **The user does not wait for a check.** Do not ask them to stop their dev server for a check they did not ask for.
+- **Review once.** One review that reads every changed file, one fix pass, one check of the fixes alone. Never a second review of the whole change after a fix: each new reviewer finds something different, so it never comes back clean.
+- **Slow checks last.** Whatever finds faults by reading code or looking at the app runs before the e2e run, so the e2e run happens once, on the final code.
+- **Say what did not run.** The report names the checks that ran, and says that the full check did not run.
+
 ---
 
 ## 2. Fix root causes
@@ -118,7 +139,7 @@ Concretely, in this repo:
 - **Commit only your own files.** Another session is very likely editing the same tree. Never `git add -A`.
 - **Never revert, stash, reset or force-push.** Uncommitted changes in the tree may be the user's, not a previous agent's.
 - **Never kill a process by name.** No `pkill -f node`, no `killall node`, no `pkill -f "next dev"`. Several projects run identical command lines on this machine and a name-pattern kill destroys unrelated work. Kill by PID, or by port: `lsof -tiTCP:<port> -sTCP:LISTEN | xargs -r kill`. The bare `lsof -ti :<port>` form also matches UDP holders that `-sTCP:LISTEN` does not filter — `nja-pre-release` records that correction and `nja-dev-boot.sh` uses the right form. Verify the target belongs to this repo first.
-- **Do not start or stop a dev server without being asked.** Check the port; if something answers, drive it.
+- **Check the port before starting a dev server.** If a stack already serves this checkout, drive it. If not, start one, record its process id, and stop it by that id when you finish. Never stop one you did not start.
 
 ---
 

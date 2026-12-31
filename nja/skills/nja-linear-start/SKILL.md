@@ -52,11 +52,14 @@ Never commit, on either path.
    write one that does, or, when the change cannot be tested by a spec, say
    so in the close-out comment and treat it as a failed check.
 4. **Close out.**
-   - Spec passes: `the script set-state <ID> "In Review"`, then comment the
+   - Spec passes and you know of no bug: `the script set-state <ID> "In Review"`, then comment the
      list of files changed. In Review means ready for Carlo to test.
-   - Spec fails: leave the issue In Progress and comment the failure (the
-     command and the failing output).
+   - Spec fails, or you know of a bug: leave the issue In Progress and comment
+     the failure (the command and the failing output, or what does not work).
 5. **Report**: what changed, the spec result, the issue state. No commit.
+   If you know of any bug or anything that does not work, whoever caused it,
+   the first line is `NOT DONE` and what does not work, and the issue stays In
+   Progress. Never say it is done with the bugs listed below.
 
 ## Brainstorm
 

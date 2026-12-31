@@ -148,6 +148,9 @@ Read `references/anti-patterns.md` first, then the layer-specific reference for 
   `vi.advanceTimersByTime()`), never a real wait or a raised `testTimeout`
 - A web suite running in jsdom with React Testing Library calls `afterEach(cleanup)` in its
   setup file, so one test's DOM never reaches the next
+- After a change, run only the affected tests, one suite at a time. The full suite runs
+  once, when the user asks (`references/discipline.md` §1). Every `vitest.config.ts` sets
+  `maxWorkers: 3`, so a run leaves the machine usable
 - The root `test` script is `turbo run test --concurrency=1`. Suites run with
   `sequence.shuffle`; a re-run is `turbo run test --force --concurrency=1` (without
   `--force` turbo replays the cache), and a reproduction uses the printed seed:

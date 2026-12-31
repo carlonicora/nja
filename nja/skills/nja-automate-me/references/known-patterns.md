@@ -32,7 +32,7 @@
 
 **DRY, and shared packages stay generic.** No duplication of a component that exists. No application-specific code inside a shared library. A change to a package must not be made to satisfy one app.
 
-**Worktree and machine safety.** Work in the worktree that was given, not the main checkout. Never kill a process by name — several projects run identical command lines on this machine. Do not start or stop dev servers without being asked.
+**Worktree and machine safety.** Work in the worktree that was given, not the main checkout. Never kill a process by name — several projects run identical command lines on this machine. Use the dev server that is already running; start one only when none is, and stop only what you started, by process id.
 
 **Options as numbered lists.** Design questions are answered in one token: `A`, `B+C`, `1. no 2. yes`. Present choices pre-numbered with the tradeoff visible. Never ask for confirmation of something that has not been shown.
 
