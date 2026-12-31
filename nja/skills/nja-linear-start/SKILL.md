@@ -52,14 +52,23 @@ Never commit, on either path.
    write one that does, or, when the change cannot be tested by a spec, say
    so in the close-out comment and treat it as a failed check.
 4. **Close out.**
-   - Spec passes and you know of no bug: `the script set-state <ID> "In Review"`, then comment the
-     list of files changed. In Review means ready for Carlo to test.
-   - Spec fails, or you know of a bug: leave the issue In Progress and comment
-     the failure (the command and the failing output, or what does not work).
+   - Spec passes and you know of no bug in what the fix built or changed:
+     `the script set-state <ID> "In Review"`, then comment the list of files
+     changed. In Review means ready for Carlo to test.
+   - Spec fails, or you know of a bug in what the fix built or changed: leave
+     the issue In Progress and comment the failure (the command and the
+     failing output, or what does not work).
+   - An old fault in a file the fix did not change: do not fix it here. Create
+     its own issue with the steps to reproduce (`nja-linear-capture`) and name
+     it in the comment. It does not hold this issue back. An old fault in a
+     file the fix did change is fixed.
 5. **Report**: what changed, the spec result, the issue state. No commit.
-   If you know of any bug or anything that does not work, whoever caused it,
-   the first line is `NOT DONE` and what does not work, and the issue stays In
-   Progress. Never say it is done with the bugs listed below.
+   If you know of any bug or anything that does not work in what the fix
+   built or changed, the first line is `NOT DONE` and what does not work, and
+   the issue stays In Progress. Never say it is done with the bugs listed
+   below. Old faults in files the fix did not change are listed under their
+   own heading with their issue ids, and do not change the verdict
+   (`nja-architecture`, `references/discipline.md` §1).
 
 ## Brainstorm
 
