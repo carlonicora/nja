@@ -108,6 +108,30 @@ flag() { # file pattern severity rule message doc
   done < <(scan "$pat" "$f")
 }
 
+# like flag, but a line that is only a comment does not count
+flag_code() {
+  local f="$1" pat="$2" sev="$3" rule="$4" msg="$5" doc="$6" ln
+  while IFS=: read -r ln _; do
+    [ -n "$ln" ] && report "$f" "$ln" "$sev" "$rule" "$msg" "$doc"
+  done < <(scan "$pat" "$f" | grep -vE '^[0-9]+:[[:space:]]*(//|/\*|\*|\{/\*)')
+}
+
+# ── spec files ───────────────────────────────────────────────────────────────
+# Specs are exempt from the feature-code rules and have their own.
+check_spec() {
+  local f="$1"
+  case "$f" in
+  *.test.ts | *.test.tsx)
+    report "$f" 1 BLOCKING test-file-name \
+      "Vitest collects *.spec.ts(x) only, so this file never runs — rename it" "references/anti-patterns.md"
+    ;;
+  esac
+  flag_code "$f" '(^|[^A-Za-z0-9_.])jest\.[A-Za-z]+\(|@jest/globals' BLOCKING jest-api \
+    "This is a Vitest project — use vi.*, never jest.*" "references/anti-patterns.md"
+  flag_code "$f" '^[[:space:]]*(delete )?process\.env(\.[A-Za-z_0-9]+|\[[^]]+\])[[:space:]]*(=[^=]|;|$)|^[[:space:]]*\(?(global|globalThis)( as [^)]*\))?\.[A-Za-z_0-9]+[[:space:]]*=[^=]' WARN spec-global-write \
+    "A direct env or global write survives into the next spec file — use vi.stubEnv() / vi.stubGlobal()" "references/anti-patterns.md"
+}
+
 # ── per-file checks ──────────────────────────────────────────────────────────
 check_file() {
   local f="$1"
@@ -117,7 +141,8 @@ check_file() {
     *) return 0 ;;
   esac
   case "$f" in
-    *node_modules/* | */dist/* | */.next/* | *.test.ts | *.test.tsx | *.spec.ts | *.spec.tsx) return 0 ;;
+    *node_modules/* | */dist/* | */.next/*) return 0 ;;
+    *.test.ts | *.test.tsx | *.spec.ts | *.spec.tsx) check_spec "$f"; return 0 ;;
   esac
 
   resolve_file_exception "$f"
@@ -161,6 +186,40 @@ check_file() {
     ;;
   esac
 
+  case "$f" in
+  *apps/web/src/app/*)
+    flag_code "$f" '^export const (dynamic|revalidate|fetchCache|dynamicParams|runtime)\b' BLOCKING route-segment-config \
+      "Route segment config errors under Cache Components — declare caching on the module with cache" "references/frontend/07-routes-and-cache-components.md"
+    case "$f" in
+    */layout.tsx)
+      flag_code "$f" 'ssr:[[:space:]]*false' BLOCKING ssr-false-layout \
+        "A layout loaded with ssr: false renders nothing on the server — import it statically" "references/frontend/07-routes-and-cache-components.md"
+      ;;
+    */\(admin\)/*page.tsx)
+      if ! grep -qE 'requireAdministrator\(|nja-lint-ignore' "$f"; then
+        report "$f" 1 BLOCKING admin-page-no-guard \
+          "The (admin) layout gates nothing — the page must first await requireAdministrator(locale)" "references/frontend/07-routes-and-cache-components.md"
+      fi
+      ;;
+    esac
+    ;;
+  esac
+
+  case "$f" in
+  *apps/api/src/features/*)
+    # A value taken straight from the request. A ternary over fixed text, such as
+    # ${params.past ? "DESC" : "ASC"}, is safe and does not match.
+    flag_code "$f" 'ORDER BY[^`]*\$\{[[:space:]]*(params|query|dto)\.[A-Za-z0-9_.?]+[[:space:]]*(\}|\?\?|\|\|)' BLOCKING request-text-order-by \
+      "Request text in ORDER BY is Cypher injection — parseSort()/parseListSort(), then buildListOrderByClause()" "references/backend/03-repositories.md"
+    case "$f" in
+    *.service.ts)
+      flag_code "$f" 'Promise<JsonApiDataInterface>' BLOCKING service-document-type \
+        "Services return Promise<JsonApiSingleDocument> or Promise<JsonApiListDocument>" "references/backend/04-services.md"
+      ;;
+    esac
+    ;;
+  esac
+
   flag "$f" '@radix-ui/' BLOCKING radix-import \
     "This project uses Base UI, not Radix" "references/frontend/04-components.md"
 
@@ -180,6 +239,34 @@ check_file() {
   *apps/web/*)
     flag "$f" '\.data\.attributes\b|\.jsonApi\.data\b' WARN direct-jsonapi-access \
       "Use typed getters after rehydrate(), not raw .data.attributes / .jsonApi.data" "references/frontend/01-models.md"
+    ;;
+  esac
+
+  case "$f" in
+  *apps/web/src/*)
+    flag_code "$f" '(href=|push\(|replace\(|redirect\()[^A-Za-z]*(`/\$\{locale\}/|["`]/(en|it)/)' WARN hand-built-locale-path \
+      "Hand-built locale path — use Link / getPathname from @/i18n/navigation" "references/frontend/07-routes-and-cache-components.md"
+    ;;
+  esac
+
+  case "$f" in
+  *apps/web/src/features/*)
+    flag_code "$f" 'get [A-Za-z]*([Dd]ate|At)\(\):[[:space:]]*string' WARN date-getter-string \
+      "A date getter returns Date, not string" "references/date-handling.md"
+    ;;
+  esac
+
+  case "$f" in
+  *apps/api/src/features/*.repository.ts)
+    flag_code "$f" '[A-Za-z]+\.[A-Za-z_]+(_at|_date|At|Date)[[:space:]]*=[[:space:]]*\$[A-Za-z]' WARN uncast-date-write \
+      "A date set from a bare parameter is stored as a String — date(left(\$v, 10)) or datetime(\$v)" "references/date-handling.md"
+    ;;
+  esac
+
+  case "$f" in
+  *vitest*config*.ts)
+    flag_code "$f" 'passWithNoTests:[[:space:]]*true' WARN vitest-pass-with-no-tests \
+      "passWithNoTests turns a broken include into a green run of 0 files" "references/anti-patterns.md"
     ;;
   esac
 

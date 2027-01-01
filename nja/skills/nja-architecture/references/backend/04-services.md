@@ -12,7 +12,7 @@ related_docs:
   - backend-05-controllers
   - backend-template
 enforcement: critical
-last_updated: "2026-12-15"
+last_updated: "2026-12-31"
 ---
 
 # Backend: Services
@@ -25,6 +25,7 @@ last_updated: "2026-12-15"
 - COMMON MISTAKES
 - RELATED FILES
 - Service Pattern
+- List Filters and Sorts
 - Custom Method Patterns
 - Error Handling
 
@@ -64,10 +65,11 @@ Read this file when:
 
 | Method | Purpose | Parameters |
 |--------|---------|------------|
-| `find()` | List entities with pagination | `{ query, term?, fetchAll?, sort? }` |
+| `find()` | List entities with pagination | `{ query, term?, fetchAll?, sort?, listFilters? }` |
 | `findById()` | Get single entity by ID | `{ id }` |
-| `parseSort()` (protected) | Validate a JSON:API `sort` for a custom list method; 400 when a field is not `sortable` | `(sort?, allow?)` → `SortCriterion[] \| undefined` |
-| `findByRelated()` | Get entities by relationship | `{ relationship, id, query?, ... }` |
+| `parseListSort()` (protected) | Validate a JSON:API `sort` for a custom list method that applies the declared `listSorts`; 400 for any other name (see "List Filters and Sorts") | `(sort?, { relationship? })` → `Promise<SortCriterion[] \| undefined>` |
+| `parseSort()` (protected) | The same without `listSorts`: `sortable` fields and the names in `allow` only | `(sort?, allow?)` → `SortCriterion[] \| undefined` |
+| `findByRelated()` | Get entities by relationship | `{ relationship, id, query, sort?, listFilters?, ... }` |
 | `createFromDTO()` | Create entity from DTO | `{ data: JsonApiDTOData }` |
 | `putFromDTO()` | Full update entity | `{ data: JsonApiDTOData }` |
 | `patchFromDTO()` | Partial update entity | `{ data: JsonApiDTOData }` |
@@ -123,9 +125,9 @@ export class GalleryService extends AbstractService<Gallery, typeof GalleryDescr
   }
 
   // Inherited methods available:
-  // - find({ query, term?, fetchAll?, sort? })
+  // - find({ query, term?, fetchAll?, sort?, listFilters? })
   // - findById({ id })
-  // - findByRelated({ relationship, id, query?, term?, fetchAll?, sort? })
+  // - findByRelated({ relationship, id, query, term?, fetchAll?, sort?, listFilters? })
   // - createFromDTO({ data: JsonApiDTOData })
   // - putFromDTO({ data: JsonApiDTOData })
   // - patchFromDTO({ data: JsonApiDTOData })
@@ -144,6 +146,102 @@ export class GalleryService extends AbstractService<Gallery, typeof GalleryDescr
   }
 }
 ```
+
+---
+
+## List Filters and Sorts
+
+`find` and `findByRelated` accept the filters and the extra sort names that the service declares. A request value never becomes Cypher text: it is checked against the declaration and bound as a parameter.
+
+```typescript
+import { ListFilterDefinitions, ListPathStep, ListSortRules } from "@carlonicora/nestjs-neo4jsonapi";
+
+const OWNER_PATH: readonly ListPathStep[] = [
+  { relationship: "CREATED", direction: "in", label: ownerMeta.labelName },
+];
+const GALLERY_STATUSES = ["draft", "published", "archived"] as const;
+
+// in GalleryService
+protected override readonly listFilters: ListFilterDefinitions = {
+  owner: { kind: "record", path: OWNER_PATH },
+  status: { kind: "values", field: "status", values: GALLERY_STATUSES },
+  period: { kind: "period", field: "createdAt" },
+};
+
+protected override readonly listSorts: ListSortRules = {
+  owner: { kind: "related", path: OWNER_PATH, property: "name" },
+  status: { kind: "rank", field: "status", values: GALLERY_STATUSES },
+};
+```
+
+A path is one or more hops from the listed record. `direction` is read from the record the hop starts at and defaults to `"out"`.
+
+### Filters
+
+A request sends `?filter[status]=draft,published&filter[owner]=<id>`. A record must match every filter sent.
+
+| Filter kind | Declares | The request sends |
+|-------------|----------|-------------------|
+| `values` | `field`, `values` | One or more of `values`; the record matches any of them |
+| `boolean` | `field`, `empty?` | `true` or `false`. `empty` is what a missing value counts as; without it a missing value never matches |
+| `record` | `path` | 1 to 50 ids of the record at the end of the path |
+| `period` | `field`, or `start` and `end` | `<from>,<to>` as `YYYY-MM-DD`, both included. With `start` and `end`, records that overlap the period match. The fields must be `date` or `datetime` (UTC days) |
+| `condition` | `conditions`: name → function from the node alias to a Cypher boolean | Exactly one name. The Cypher may use `$currentUserId` and no other parameter |
+
+- Filters apply **only when the controller passes `listFilters: true`**: `this.crud.findAll(reply, { query, search, fetchAll, sort, listFilters: true })`, and the same on `this.relationships.findByRelated`. Without it, or when the service declares none, `filter[...]` is ignored without an error.
+- When they apply, an unknown name, a value the declaration does not accept, an empty value or a repeated key gets a 400 (`Invalid filter`).
+- The web list declares its filters with `useListFilters`, passes them to `useDataListRetriever({ filters })`, and its service method sends them with `endpoint.addListFilter(params.filter)`. The filter names must match the ones declared here.
+
+### Sorts
+
+`listSorts` adds sort names to the descriptor's `sortable` fields. It needs no flag from the controller beyond passing `sort`. A rule wins over a field of the same name.
+
+| Sort kind | Declares | Sorts by |
+|-----------|----------|----------|
+| `related` | `path`, `property` | A text of a linked record, ignoring case |
+| `firstRelated` | `paths`, `property` | The same over several paths: the first that leads to a value wins |
+| `relatedKeys` | `path`, `keys` (`step`, `property`, `type`) | Several values of the records along one path, compared in order. The first key must be a string |
+| `edge` | `path` (one hop), `property`, `type?`, `relatedBy?` | A property of the relationship itself. With `relatedBy`, only the link to the record the list is shown for counts, and only `findByRelated` on that relationship accepts the name |
+| `rank` | `field`, `values` | The position of the field's value in `values`; any other value counts as empty |
+| `boolean` | `field`, `first`, `empty` | A yes/no field: `first` comes first when ascending, `empty` is what a missing value counts as |
+
+- Once a service declares `listSorts`, **records without a value come last in both directions**, for its own `sortable` fields too.
+- A name that is neither declared, `sortable`, `createdAt` nor `updatedAt` gets a 400 (`Invalid sort`). So do a repeated name, more than five names, and a `restrictedTo` field (or a rule that reads one) when the reader may not read its module.
+
+### In a custom list method
+
+`find` and `findByRelated` do all of this themselves. A custom list method calls the same helpers:
+
+```typescript
+async findDrafts(params: { query: any; term?: string; sort?: string }): Promise<JsonApiListDocument> {
+  const orderByFields = await this.parseListSort(params.sort);
+  const filterWhere = this.declaredFilterCondition(params.query);
+  const paginator = new JsonApiPaginator(params.query);
+
+  const data = await this.galleryRepository.find({
+    term: params.term,
+    orderByFields,
+    ...this.declaredSortExpressions(orderByFields),
+    extraWhere: this.joinConditions(
+      { clause: `${galleryMeta.nodeName}.status = $draftStatus`, params: { draftStatus: "draft" } },
+      filterWhere,
+    ),
+    cursor: paginator.generateCursor(),
+  });
+  return this.jsonApiService.buildList(GalleryDescriptor.model, data, paginator);
+}
+```
+
+| | `parseListSort` | `parseSort` |
+|---|---|---|
+| Call | `await`, `(sort?, { relationship? })` | Synchronous, `(sort?, allow?)` |
+| `listSorts` names | Accepted | Refused unless named in `allow`; a rule that has `relatedBy` or reads a `restrictedTo` field is refused even then |
+| `restrictedTo` field | Accepted when the reader may read its module | Refused to everybody unless named in `allow` |
+| Use it when | The service declares `listSorts`, or the list sorts by a `restrictedTo` field | The list sorts by `sortable` fields only, or by keys its own query computes, named in `allow` |
+
+- `parseListSort` only validates. Always pass `declaredSortExpressions(orderByFields)` on with it: without the expressions the query orders by a property called `owner`, which does not exist.
+- A list read through one relationship passes `{ relationship }`, or a rule with `relatedBy` is refused. That rule also reads `$relatedIds`, which `findByRelated` in the repository binds.
+- A repository method with its own query takes the expressions as a parameter: see [03-repositories.md](03-repositories.md) § "List Order".
 
 ---
 

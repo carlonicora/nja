@@ -121,8 +121,12 @@ the greppable anti-patterns in `nja-architecture/references/anti-patterns.md`
 (`fetch()` to the app's own API, manual `SKIP/LIMIT`, hand-written Cypher with no
 `buildDefaultMatch()` — a cross-tenant company-scope leak, `asChild`, `@radix-ui` imports,
 controllers importing repositories, any `.records` access on a query result such as
-`result.records[0]` or `(result.records as any[]).map(...)`; plus WARN-level heuristics like
-`@IsString()` on date DTOs).
+`result.records[0]` or `(result.records as any[]).map(...)`, request text in `ORDER BY`,
+services typed `Promise<JsonApiDataInterface>`, route segment config, `ssr: false` in a layout,
+`(admin)` pages with no `requireAdministrator()`, and in specs the Jest API and `*.test.ts` names;
+plus WARN-level heuristics like `@IsString()` on date DTOs, date getters typed `string`, uncast
+date writes in Cypher, hand-built `/${locale}/` links, `passWithNoTests` and direct env or global
+writes in specs).
 Two tiers — **BLOCKING** (calibrated near-zero false positives) and **WARN** (heuristic).
 The `fetch` rule targets only literal own-API calls, so S3 presigned uploads and local
 functions named `fetch()` are not flagged. Run it directly:

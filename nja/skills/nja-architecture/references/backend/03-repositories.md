@@ -13,7 +13,7 @@ related_docs:
   - anti-patterns
   - backend-template
 enforcement: critical
-last_updated: "2026-12-15"
+last_updated: "2026-12-31"
 ---
 
 # Backend: Repositories
@@ -277,7 +277,8 @@ query.query = `
 ## List Order
 
 A custom list method takes `orderByFields?: SortCriterion[]` (validated by the service with
-`this.parseSort(params.sort)`) and builds its ORDER BY with `buildListOrderByClause`:
+`this.parseSort(params.sort)`, or `await this.parseListSort(params.sort)` when it declares `listSorts`)
+and builds its ORDER BY with `buildListOrderByClause`:
 
 ```typescript
 import { buildListOrderByClause, codeOrderBy, SortCriterion } from "@carlonicora/nestjs-neo4jsonapi";
@@ -289,6 +290,7 @@ query.query += `
   ${buildListOrderByClause({
     nodeAlias: galleryMeta.nodeName,
     sort: params.orderByFields,
+    expressions: params.sortExpressions, // only when the service declares `listSorts`
     defaultOrderBy: codeOrderBy("gallery.updatedAt DESC"),
     scoreVariable: params.term ? "score" : undefined,
   })}
@@ -307,6 +309,11 @@ this.appendReturnStatement(query);
 - `defaultOrderBy` takes only `codeOrderBy("<literal>")`: a code-written string, never request data.
 - A sort field that is not a plain property (a rank, an override) goes in `expressions` as a
   `codeOrderBy(...)` and is admitted by the service through `parseSort(sort, ["fieldName"])`.
+- A service that declares `listSorts` (a linked node's field, a rank) hands its keys over ready-made:
+  the method also takes `sortExpressions?: Record<string, CodeOrderBy>`, and the service calls it with
+  `{ orderByFields, ...this.declaredSortExpressions(orderByFields) }`. Never write those keys again in
+  the repository. The inherited `find` and `findByRelated` take the same two parameters. See
+  [04-services.md](04-services.md) § "List Filters and Sorts".
 
 ---
 

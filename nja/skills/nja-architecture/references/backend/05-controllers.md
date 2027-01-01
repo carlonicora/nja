@@ -11,7 +11,7 @@ source_files:
 related_docs:
   - backend-template
 enforcement: critical
-last_updated: "2026-03-01"
+last_updated: "2026-12-31"
 ---
 
 # Backend: Controllers
@@ -183,6 +183,8 @@ export class GalleryController {
   // descriptor's `sortable: true` fields (plus createdAt / updatedAt) and its own `listSorts`, and
   // answers 400 for anything else. Never read `?orderBy=`: it is the legacy single-field form, kept
   // only for old callers.
+  // When the service declares `listFilters`, also pass `listFilters: true` (here and in
+  // `findByRelated`), or `filter[...]` is ignored. See 04-services.md, "List Filters and Sorts".
 
   // GET /galleries/:id
   @Get(`${galleryMeta.endpoint}/:galleryId`)

@@ -13,7 +13,7 @@ related_docs:
   - backend-03-repositories
   - backend-template
 enforcement: critical
-last_updated: "2026-10-15"
+last_updated: "2026-12-31"
 ---
 
 # Backend: Entity Basics
@@ -412,22 +412,13 @@ tenancy calls `entityTenancyRegistry.unregister(label)` between definitions (in 
 
 ### Sortable fields
 
-`sortable: true` on a field lets a list request sort by it (`?sort=name`, `?sort=-name`). Only
-own stored fields qualify: never a computed value, a linked node's field or AI text. `createdAt`
-and `updatedAt` are always sortable without the flag. A list sorts by a linked node's field only
-when its service declares the sort name in `listSorts`:
+`sortable: true` on a field lets a list request sort by it (`?sort=name`, `?sort=-name`). The flag
+is for own stored fields only, never a computed value or AI text. `createdAt` and `updatedAt` are
+always sortable without it. A list can also sort by a linked node's field, a rank or a property of
+the relationship: the service declares that sort name in `listSorts`, not in the descriptor (see
+[04-services.md](04-services.md) § "List Filters and Sorts").
 
-```typescript
-protected override readonly listSorts: ListSortRules = {
-  owner: {
-    kind: "related",
-    path: [{ relationship: "CREATED", direction: "in", label: ownerMeta.labelName }],
-    property: "name",
-  },
-};
-```
-
-A request naming any other field gets a 400 from `parseJsonApiSort`. Mark a field sortable only
+A request naming anything else gets a 400. Mark a field sortable only
 when its list column has a header users will click, and make sure the label has an index if the
 list is large.
 

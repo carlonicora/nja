@@ -206,5 +206,46 @@ lint_out="$(cd "$lint_repo" && env -u NJA_LINT_EXCEPTIONS_DIR bash "$LINT" apps/
 t_assert_not_contains "$lint_out" "undocumented-file-exception" "shipped markers document every file-level exception"
 t_assert_contains "$lint_out" "nja-lint: 0 blocking" "the real exception files pass against the shipped markers"
 
+# 9. rules added from the anti-pattern catalogue. Each has the wrong form and
+#    the right form next to it: the first must fire, the second must not.
+# lint_case <path> <rule> <severity> <wrong line> <right line> [<label>]
+lint_case() {
+  local rel="$1" rule="$2" sev="$3" wrong="$4" right="$5" out
+  mkdir -p "$lint_repo/$(dirname "$rel")"
+  printf '%s\n' "$wrong" > "$lint_repo/$rel"
+  out="$(cd "$lint_repo" && bash "$LINT" "$rel" 2>&1)"
+  t_assert_contains "$out" "$rel:1 [$sev] $rule" "$rule fires: $wrong"
+  printf '%s\n' "$right" > "$lint_repo/$rel"
+  out="$(cd "$lint_repo" && bash "$LINT" "$rel" 2>&1)"
+  t_assert_not_contains "$out" "$rule" "$rule is quiet: $right"
+  rm -f "$lint_repo/$rel"
+}
+LA=apps/api/src/features/report; LW=apps/web/src
+lint_case "$LA/services/r.service.spec.ts" jest-api BLOCKING 'const f = jest.fn();' 'const f = vi.fn();'
+lint_case "$LA/services/r.service.spec.ts" jest-api BLOCKING 'import { expect } from "@jest/globals";' '// jest.fn() is not used here'
+lint_case "$LA/services/r.service.spec.ts" spec-global-write WARN '  process.env.X = "1";' '  vi.stubEnv("X", "1");'
+lint_case "$LA/services/r.service.spec.ts" spec-global-write WARN '  delete process.env.X;' '  expect(process.env.X).toBe("1");'
+lint_case "$LA/services/r.service.spec.ts" spec-global-write WARN '  global.fetch = mock;' '  if (global.fetch === mock) return;'
+lint_case "apps/api/vitest.config.ts" vitest-pass-with-no-tests WARN '  passWithNoTests: true,' '  passWithNoTests: false,'
+lint_case "$LW/app/[locale]/(main)/x/page.tsx" route-segment-config BLOCKING 'export const dynamic = "force-dynamic";' 'export const dynamicTitle = "x";'
+lint_case "$LW/app/[locale]/(main)/layout.tsx" ssr-false-layout BLOCKING 'const L = dynamic(() => import("./L"), { ssr: false });' '// never ssr: false here'
+lint_case "$LW/app/[locale]/(admin)/x/page.tsx" admin-page-no-guard BLOCKING 'export default async function Page() { return null; }' 'export default async function Page() { await requireAdministrator(locale); return null; }'
+lint_case "$LW/features/x/components/X.tsx" hand-built-locale-path WARN '<Link href={`/${locale}/x`}>' '<Link href={url}>'
+lint_case "$LW/features/x/components/X.tsx" hand-built-locale-path WARN 'router.push("/en/x");' 'const u = new URL(`/${locale}/x`, base);'
+lint_case "$LW/features/x/data/XInterface.ts" date-getter-string WARN '  get dueDate(): string | undefined;' '  get dueDate(): Date | undefined;'
+lint_case "$LA/repositories/r.repository.ts" request-text-order-by BLOCKING 'q = `ORDER BY n.${params.orderBy}`;' 'q = `ORDER BY n.date ${params.past ? "DESC" : "ASC"}`;'
+lint_case "$LA/repositories/r.repository.ts" request-text-order-by BLOCKING 'q = `ORDER BY n.${params.orderBy ?? "name"}`;' '  // ORDER BY n.${params.orderBy}'
+lint_case "$LA/repositories/r.repository.ts" uncast-date-write WARN 'q = `SET n.due_date = $due_date`;' 'q = `SET n.due_date = date(left($due_date, 10))`;'
+lint_case "$LA/services/r.service.ts" service-document-type BLOCKING 'async a(): Promise<JsonApiDataInterface> {' 'async a(): Promise<JsonApiSingleDocument> {'
+
+# 9b. a *.test.ts file is never collected, so its name alone is the violation.
+mkdir -p "$lint_repo/$LA/services"; echo 'const a = 1;' > "$lint_repo/$LA/services/r.test.ts"
+lint_out="$(cd "$lint_repo" && bash "$LINT" "$LA/services/r.test.ts" 2>&1)"
+t_assert_contains "$lint_out" "r.test.ts:1 [BLOCKING] test-file-name" "a *.test.ts file is blocking"
+
+# 9c. specs are still exempt from the feature-code rules.
+echo 'const r = result.records[0];' > "$lint_repo/$LA/services/r.spec.ts"
+t_assert_exit 0 "feature-code rules do not apply to specs" -- bash "$LINT" "$lint_repo/$LA/services/r.spec.ts"
+
 unset NJA_LINT_EXCEPTIONS_DIR
 rm -rf "$lint_repo" "$lint_exc" "$lint_empty"

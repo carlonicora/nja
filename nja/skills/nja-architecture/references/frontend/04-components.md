@@ -10,7 +10,7 @@ source_files:
 related_docs:
   - anti-patterns
 enforcement: critical
-last_updated: "2026-03-30"
+last_updated: "2026-12-31"
 ---
 
 # UI Components — Base UI (NOT Radix)
@@ -265,9 +265,10 @@ If you catch yourself using these names, you're using Radix patterns:
 
 Sorting is opt-in per column and runs on the server, so it orders the whole list, not the page.
 
-1. **Backend:** the field is `sortable: true` in the descriptor (see
-   [../backend/01-entity-basics.md](../backend/01-entity-basics.md) § "Sortable fields") and the
-   controller reads `@Query("sort")`.
+1. **Backend:** the sort name is a field with `sortable: true` in the descriptor (see
+   [../backend/01-entity-basics.md](../backend/01-entity-basics.md) § "Sortable fields") or a name
+   the service declares in `listSorts` (see [../backend/04-services.md](../backend/04-services.md)
+   § "List Filters and Sorts"), and the controller reads `@Query("sort")`.
 2. **Loader:** the service method forwards `sort` (see [03-services.md](03-services.md)), and the
    list passes it on: `retriever: (params) => GalleryService.findMany(params)`.
 3. **Column:** in the table-structure hook, set `enableSorting: true` on the column. Only an
@@ -276,7 +277,9 @@ Sorting is opt-in per column and runs on the server, so it orders the whole list
    declares `meta: { sortFields: ["lastName", "firstName"] }`.
 4. **Retriever:** `useDataListRetriever({ ..., defaultSort: "-updatedAt" })` shows the server's
    default order as a muted arrow and never sends it. Two lists of one module on a page each get
-   their own `sortKey`, or their sorts share one address key.
+   their own `sortKey`, or their sorts share one address key. A picker (a selector that loads its
+   records with `useDataListRetriever`) always gets its own, such as `sortKey: "gallery-selector"`:
+   the default key is the module name, so without one it takes the sort of the list behind it.
 
 Rules:
 - The sort lives in the page address as `sort[<module or sortKey>]`. It is written with
@@ -286,10 +289,11 @@ Rules:
   `header: () => <span className="sr-only">{t("...")}</span>`.
 - A list whose rows are all loaded at once (no pagination) sorts in the browser:
   `<ContentListTable sortMode="client" sortKey="..." />`, optionally with `clientSort(rows, sort)`.
-- A linked entity's column is sortable only when the entity's API service declares that sort name in
-  `listSorts` (see [../backend/01-entity-basics.md](../backend/01-entity-basics.md) § "Sortable
-  fields"). Without the declaration the API answers 400.
-- Never mark sortable a computed value or AI text: the API answers 400.
+- A linked entity's column is sortable only when the service of the listed entity declares that sort
+  name in `listSorts`. Without the declaration the API answers 400.
+- Never mark AI text sortable. A computed value is sortable only when the API list accepts its name
+  (see [../backend/03-repositories.md](../backend/03-repositories.md) § "List Order"); otherwise the
+  API answers 400.
 
 ---
 

@@ -10,7 +10,7 @@ related_docs:
   - backend-03-repositories
   - frontend-03-services
 enforcement: critical
-last_updated: "2026-12-14"
+last_updated: "2026-12-31"
 ---
 
 # Anti-Patterns (DON'T DO THIS)
@@ -117,7 +117,7 @@ Read this file when:
 | Returning raw Neo4j records | No type safety, breaks serialization | Use `readOne`/`readMany` with serialiser. For rows with no node (counts, sums, distinct values, buckets) use `readScalars()`, see [backend/03-repositories.md](backend/03-repositories.md) § "Scalar rows: `readScalars()`". There are two allowed file-level read exceptions, both in [backend/03-repositories.md](backend/03-repositories.md): § "Exception: cross-tenant administrative read repository" (the only one that maps `.records` by hand) and § "Exception: catalogue-driven multi-entity read repository" (rows through `readScalars()` only). The third file-level exception, § "Exception: catalogue-driven multi-entity write repository", covers writes and never reads `.records`; sibling code doing the same is not precedent |
 | Manual company filtering | Security risk, inconsistent | Use `buildDefaultMatch()` |
 | Manual pagination | Inconsistent, error-prone | Use `{CURSOR}` placeholder |
-| Request text in `ORDER BY` (`ORDER BY n.${params.orderBy}`) | Cypher injection; unvalidated fields | `parseSort()` in the service, `buildListOrderByClause()` in the repository — see [backend/03-repositories.md](backend/03-repositories.md) § "List Order" |
+| Request text in `ORDER BY` (`ORDER BY n.${params.orderBy}`) | Cypher injection; unvalidated fields | `parseSort()` or `parseListSort()` in the service, `buildListOrderByClause()` in the repository — see [backend/03-repositories.md](backend/03-repositories.md) § "List Order" |
 | `ORDER BY` above a later filtering `MATCH` | Neo4j drops the order; pages come out unordered | Put the clause after the last MATCH/WHERE, right before `{CURSOR}` |
 | Manual JSON:API construction | Breaks spec compliance | Use `JsonApiService.buildSingle/buildList` |
 | Not extending AbstractRepository | Loses company filtering, typed mapping | Always extend `AbstractRepository` |
